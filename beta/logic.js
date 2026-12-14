@@ -117,7 +117,15 @@
     return { title, link: isValidLink(link) ? link.trim() : null };
   }
 
-  const Doit = { readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // 同じ課題名（番号違いを含む）の前回のリンクと一手：それぞれ空でない一番新しいもの
+  function previousFor(tasks, title) {
+    const key = baseName(title || "");
+    const same = tasks.filter(t => t.title && baseName(t.title) === key).sort((a, b) => (b.yaranakyaAt || 0) - (a.yaranakyaAt || 0));
+    const pick = f => { const t = same.find(x => x[f]); return t ? t[f] : null; };
+    return { link: pick("link"), firstStep: pick("firstStep") };
+  }
+
+  const Doit = { previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

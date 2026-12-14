@@ -527,9 +527,9 @@ function renderTitleList() {
     pick.append(el("span", null, label), el("small", null, r.lastAt ? "最後 " + clock(r.lastAt) : ""));
     pick.addEventListener("click", () => {
       $("title").value = label;
+      fillPrevious();
       checkReady();
       closeTitleModal();
-      $("firstStep").focus();
     });
     const del = el("button", "del", "×");
     del.type = "button";
@@ -560,6 +560,15 @@ document.querySelectorAll("#titleModal .mode button").forEach(b => b.addEventLis
 }));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("titleModal").hidden) closeTitleModal(); });
 $("title").addEventListener("input", () => renderRoutines());
+// 同じ課題名なら、前回のリンクと一手を空欄にだけ入れる（入れたら見えるように開く）
+function fillPrevious() {
+  const prev = Doit.previousFor(tasks, $("title").value.trim());
+  let filled = false;
+  if (prev.link && !$("link").value.trim()) { $("link").value = prev.link; filled = true; }
+  if (prev.firstStep && !$("firstStep").value.trim()) { $("firstStep").value = prev.firstStep; filled = true; }
+  if (filled) { $("more").open = true; renderRoutines(); }
+}
+$("title").addEventListener("change", fillPrevious);
 $("firstStep").addEventListener("input", () => renderRoutines());
 
 // 今すぐ着手（カードのタップ、または新しい課題）

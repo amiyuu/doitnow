@@ -66,3 +66,13 @@ test("readAddParams: Review Focus 3 課題名がない・危ないリンク", ()
   assert.strictEqual(Doit.readAddParams("?link=https://example.com"), null);
   assert.deepStrictEqual(Doit.readAddParams("?add=英語&link=javascript:alert(1)"), { title: "英語", link: null });
 });
+
+test("previousFor: 同じ課題名の、空でない一番新しいリンクと一手", () => {
+  const tasks = [
+    { title: "英語3", link: "https://a", firstStep: null, yaranakyaAt: 2 },
+    { title: "英語2", link: "https://old", firstStep: "ファイルを開く", yaranakyaAt: 1 },
+    { title: "統計", link: "https://s", firstStep: "x", yaranakyaAt: 3 },
+  ];
+  assert.deepStrictEqual(Doit.previousFor(tasks, "英語4"), { link: "https://a", firstStep: "ファイルを開く" });
+  assert.deepStrictEqual(Doit.previousFor(tasks, "国語"), { link: null, firstStep: null });
+});

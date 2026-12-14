@@ -69,3 +69,17 @@ test("Review Focus 1 記号入りの課題名もそのまま表示される", as
   await expect(page.locator("#nextBox .next-title")).toHaveText(name);
   expect(dialog).toBe(false);
 });
+
+test("AC-07a 候補を選ぶと前回のリンクと一手が入る", async ({ page }) => {
+  await seed(page, { tasks: [
+    { id: "a", title: "英語3", link: "https://a.example", firstStep: null, yaranakyaAt: 2, chakushuAt: 3 },
+    { id: "b", title: "英語2", link: "https://old.example", firstStep: "ファイルを開く", yaranakyaAt: 1, chakushuAt: 2 },
+  ] });
+  await page.goto("/");
+  await page.locator("#pickTitle").click();
+  await page.locator("#titleList button.pick", { hasText: "英語4" }).click();
+  await expect(page.locator("#title")).toHaveValue("英語4");
+  await expect(page.locator("#more")).toHaveAttribute("open", "");
+  await expect(page.locator("#link")).toHaveValue("https://a.example");
+  await expect(page.locator("#firstStep")).toHaveValue("ファイルを開く");
+});
