@@ -167,6 +167,9 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-card { background: var(--card); border: 2px solid var(--marker); border-radius: 16px; padding: 14px 14px 2px; }
 .next-title { font-family: "Zen Maru Gothic", sans-serif; font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
 .next-meta { color: var(--muted); font-size: .82rem; }
+.next-due { display: inline-block; margin: 4px 0 2px; padding: 1px 10px; border-radius: 999px; background: var(--marker); color: var(--ink); font-size: .82rem; font-weight: 700; }
+.next-link { display: block; word-break: break-all; color: var(--ink); font-weight: 700; }
+.go-sub { background: var(--card); color: var(--ink); border: 1px solid var(--ink); }
 .next-card .task-body { padding-bottom: 12px; }
 .other-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .other-head .link { margin: 0; flex: none; }
@@ -808,7 +811,8 @@ function editBlock(t) {
   box.hidden = true;
   const ti = el("input"); ti.type = "text"; ti.value = t.title;
   const si = el("input"); si.type = "text"; si.value = t.firstStep || ""; si.placeholder = "例：Wordを開いてタイトルを書く";
-  box.append(el("span", "q", "課題名"), ti, el("span", "q", "最初の一手"), si);
+  const li2 = el("input"); li2.type = "url"; li2.value = t.link || ""; li2.placeholder = "https://"; li2.inputMode = "url";
+  box.append(el("span", "q", "課題名"), ti, el("span", "q", "最初の一手"), si, el("span", "q", "作業する場所のリンク"), li2);
   // まだ着手していない課題は、締め切りと重さも直せる（優先度に使う）
   const ed = { due: t.deadline ? "date" : null, weight: t.weight ? String(t.weight) : null };
   const dateIn = el("input"); dateIn.type = "date"; dateIn.style.marginTop = "8px";
@@ -852,7 +856,9 @@ function editBlock(t) {
   save.addEventListener("click", async () => {
     const title = ti.value.trim();
     if (!title) { showToast("課題名を入れてください"); return; }
-    const changes = { title, firstStep: si.value.trim() || null };
+    const lv = li2.value.trim();
+    if (lv && !Doit.isValidLink(lv)) { showToast("リンクは http:// か https:// で始まるものだけです"); return; }
+    const changes = { title, firstStep: si.value.trim() || null, link: lv || null };
     if (!t.chakushuAt) { changes.deadline = dueValue(); changes.weight = ed.weight ? Number(ed.weight) : null; }
     try { await store.save({ ...t, ...changes }); openId = null; showToast("保存しました"); render(); }
     catch (e) { showToast("保存できませんでした"); }
@@ -869,21 +875,41 @@ function editBlock(t) {
 }
 
 // まだ着手していない課題
+const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
 function waitingCard(t, isNext) {
-  // 「次はこれ」は最初から開いた状態で大きく表示
+  // 「次はこれ」は最初から開いた状態で大きく表示（締め切り・一手・リンクが見える）
   const li = isNext ? el("div", "next-card") : cardHead(t, rightLabel(t));
-  if (isNext) li.append(el("div", "next-title", t.title), el("div", "next-meta", metaLabel(t)));
+  if (isNext) {
+    li.append(el("div", "next-title", t.title));
+    if (t.deadline) li.append(el("div", "next-due", dueLabel(t.deadline)));
+    li.append(el("div", "next-meta", waitLabel(t)));
+  }
   if (!isNext && openId !== t.id) return li;
   const body = el("div", "task-body");
   let stepInput = null;
   if (t.firstStep) {
-    body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
+    body.append(el("span", "q", "最初の一手"), el("div", "step-show next-step", t.firstStep));
   } else {
-    body.append(el("span", "q", "最初の一手（2分でできること）"));
+    // 一手が空なら、テンプレートから1タップで決める（「何するんだっけ」をここで解消）
+    body.append(el("span", "q", "最初の一手を選ぶ（2分でできること）"));
+    const pickRow = el("div", "chips step-pick");
+    stepTemplates.forEach(v => {
+      const b = el("button", null, v); b.type = "button";
+      b.addEventListener("click", async () => {
+        try { await store.save({ ...t, firstStep: v }); render(); }
+        catch (e) { showToast("保存できませんでした"); }
+      });
+      pickRow.append(b);
+    });
     stepInput = el("input");
     stepInput.type = "text";
-    stepInput.placeholder = "例：Wordを開いてタイトルを書く";
-    body.append(stepInput);
+    stepInput.placeholder = "自分で書く（例：Wordを開く）";
+    body.append(pickRow, stepInput);
+  }
+  if (t.link) {
+    const a = el("a", "next-link", hostOf(t.link));
+    a.href = t.link; a.target = "_blank"; a.rel = "noopener";
+    body.append(el("span", "q", "作業する場所"), a);
   }
   body.append(el("span", "q", "止まっていた理由（あれば）"));
   const chips = el("div", "chips");
@@ -900,25 +926,35 @@ function waitingCard(t, isNext) {
   });
   body.append(chips);
 
-  const go = el("button", "go", "着手する");
-  go.append(el("small", null, "押したら、一手だけやろう"));
-  go.type = "button";
-  const [forgot, manual] = manualTime("押し忘れた（着手した日時を入力）");
-  go.addEventListener("click", async () => {
+  const [forgot, manual] = manualTime("押し忘れた（始めた日時を入力）");
+  async function start(btn) {
     const at = manual.value ? new Date(manual.value).getTime() : Date.now();
-    if (at < t.yaranakyaAt) { showToast("着手の時刻が「やらなきゃ」より前になっています"); return; }
+    if (at < t.yaranakyaAt) { showToast("始めた時刻が「やらなきゃ」より前になっています"); return; }
     const before = { ...t };
     const updated = { ...t, chakushuAt: at, chakushuManual: !!manual.value,
       firstStep: stepInput ? (stepInput.value.trim() || null) : (t.firstStep || null), reasons: [...picked] };
-    go.disabled = true;
+    btn.disabled = true;
     try {
       await store.save(updated);
       openId = null;
-      if (updated.iyasa) showToast(updated.iyasa >= 4 ? "嫌さ" + updated.iyasa + "でも踏み出せました！" : "着手できました！ その調子です");
+      if (updated.iyasa) showToast(updated.iyasa >= 4 ? "嫌さ" + updated.iyasa + "でも踏み出せました！" : "始められました！ その調子です");
       else openSheet(updated, () => store.save(before));
       render();
-    } catch (e) { showToast("保存できませんでした。もう一度押してください"); go.disabled = false; }
-  });
+    } catch (e) { showToast("保存できませんでした。もう一度押してください"); btn.disabled = false; }
+  }
+  if (t.link) {
+    const open = el("button", "go", "リンクを開いて始める");
+    open.append(el("small", null, "作業する場所がすぐ開きます"));
+    open.type = "button";
+    if (isNext) open.id = "btnOpenLink";
+    open.addEventListener("click", () => { window.open(t.link, "_blank", "noopener"); start(open); });
+    body.append(open);
+  }
+  const go = el("button", t.link ? "go go-sub" : "go", "一手を始める");
+  if (!t.link) go.append(el("small", null, "押したら、一手だけやろう"));
+  go.type = "button";
+  if (isNext) go.id = "btnStepStart";
+  go.addEventListener("click", () => start(go));
   body.append(go, forgot, manual, editBlock(t));
   li.append(body);
   return li;
