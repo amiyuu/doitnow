@@ -109,3 +109,17 @@ test("importData: AC-11c 形が違えば throw し、今の記録は変わらな
   }
   assert.strictEqual(JSON.stringify(cur), snapshot);
 });
+
+test("importData: Final 1 型の違う課題は受け付けない", () => {
+  for (const bad of ['{"app":"doitnow","tasks":[{"id":"b","title":123}]}', '{"app":"doitnow","tasks":[{"id":5,"title":"x"}]}', '{"app":"doitnow","tasks":[{"id":"b","title":"x","chakushuAt":"昨日"}]}']) {
+    assert.throws(() => Doit.importData(bad, empty()), /invalid/, bad);
+  }
+  const r = Doit.importData('{"app":"doitnow","tasks":[],"stepTemplates":["ok",3,null],"hiddenRoutines":[{},"h"]}', empty());
+  assert.deepStrictEqual(r.stepTemplates, ["ファイルを開く", "ok"]);
+  assert.deepStrictEqual(r.hiddenRoutines, ["h"]);
+});
+test("importData: Final 2 危ないリンクは捨てる", () => {
+  const r = Doit.importData('{"app":"doitnow","tasks":[{"id":"b","title":"x","link":"javascript:alert(1)"},{"id":"c","title":"y","link":"https://ok.example"}]}', empty());
+  assert.strictEqual(r.tasks.find(t => t.id === "b").link, null);
+  assert.strictEqual(r.tasks.find(t => t.id === "c").link, "https://ok.example");
+});

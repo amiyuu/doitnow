@@ -137,10 +137,15 @@
   function importData(text, current) {
     let d;
     try { d = JSON.parse(text); } catch (e) { throw new Error("invalid"); }
-    if (!d || d.app !== "doitnow" || !Array.isArray(d.tasks) || !d.tasks.every(t => t && t.id && t.title)) throw new Error("invalid");
+    const TIMES = ["yaranakyaAt", "startableAt", "chakushuAt", "completedAt", "deadline", "lookedAt"];
+    const okTask = t => t && typeof t === "object" && typeof t.id === "string" && t.id && typeof t.title === "string" && t.title &&
+      TIMES.every(f => t[f] == null || Number.isFinite(t[f]));
+    if (!d || d.app !== "doitnow" || !Array.isArray(d.tasks) || !d.tasks.every(okTask)) throw new Error("invalid");
     const have = new Set(current.tasks.map(t => t.id));
-    const fresh = d.tasks.filter(t => !have.has(t.id));
-    const union = (a, b) => [...new Set([...(a || []), ...(Array.isArray(b) ? b : [])])];
+    // リンクは http/https のものだけ残す（それ以外は捨てる）
+    const fresh = d.tasks.filter(t => !have.has(t.id)).map(t => ({ ...t, link: isValidLink(t.link) ? t.link.trim() : null }));
+    const strings = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string" && x);
+    const union = (a, b) => [...new Set([...strings(a), ...strings(b)])];
     return {
       tasks: [...current.tasks, ...fresh],
       stepTemplates: union(current.stepTemplates, d.stepTemplates).slice(0, MAX_TEMPLATES),

@@ -917,6 +917,8 @@ function editBlock(t) {
 // まだ着手していない課題
 const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
 function waitingCard(t, isNext) {
+  // 保存された記録のリンクも、表示・オープンの前にもう一度確かめる（http/https 以外は無いものとして扱う）
+  if (t.link && !Doit.isValidLink(t.link)) t = { ...t, link: null };
   // 「次はこれ」は最初から開いた状態で大きく表示（締め切り・一手・リンクが見える）
   const li = isNext ? el("div", "next-card") : cardHead(t, rightLabel(t));
   if (isNext) {

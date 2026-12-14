@@ -40,3 +40,14 @@ test("AC-05a 一手が空ならテンプレ1タップで決めて始められる
   await expect(card.locator(".next-step")).toHaveText("タイトルだけ書く");
   await expect(card.locator("#btnStepStart")).toBeEnabled();
 });
+
+test("Final 2 保存されたリンクが http/https でなければ、リンクもボタンも出さない", async ({ page }) => {
+  await page.clock.setFixedTime(T);
+  await seed(page, { tasks: [task("1", { firstStep: "ファイルを開く", link: "javascript:alert(1)" })] });
+  await page.goto("/");
+  await openTab(page, "list");
+  const card = page.locator("#nextBox .next-card");
+  await expect(card.locator(".next-step")).toBeVisible();
+  await expect(card.locator(".next-link")).toHaveCount(0);
+  await expect(card.locator("#btnOpenLink")).toHaveCount(0);
+});
