@@ -76,3 +76,8 @@ test("previousFor: 同じ課題名の、空でない一番新しいリンクと�
   assert.deepStrictEqual(Doit.previousFor(tasks, "英語4"), { link: "https://a", firstStep: "ファイルを開く" });
   assert.deepStrictEqual(Doit.previousFor(tasks, "国語"), { link: null, firstStep: null });
 });
+
+test("confirmStart: まだ始めていないときだけ時刻を入れる", () => {
+  assert.strictEqual(Doit.confirmStart({ chakushuAt: null }, 5).chakushuAt, 5);
+  assert.strictEqual(Doit.confirmStart({ chakushuAt: 3 }, 5).chakushuAt, 3);
+});

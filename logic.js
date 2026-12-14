@@ -125,7 +125,10 @@
     return { link: pick("link"), firstStep: pick("firstStep") };
   }
 
-  const Doit = { previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // 「始めた？」で確定：まだ始めていないときだけ、リンクを開いた時刻を着手時刻にする
+  function confirmStart(task, at) { return task.chakushuAt ? task : { ...task, chakushuAt: at }; }
+
+  const Doit = { confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

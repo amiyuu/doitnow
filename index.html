@@ -168,6 +168,8 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-title { font-family: "Zen Maru Gothic", sans-serif; font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
 .next-meta { color: var(--muted); font-size: .82rem; }
 .next-due { display: inline-block; margin: 4px 0 2px; padding: 1px 10px; border-radius: 999px; background: var(--marker); color: var(--ink); font-size: .82rem; font-weight: 700; }
+.confirm-actions { display: flex; gap: 10px; margin-top: 12px; }
+.confirm-actions .go { flex: 1; margin-top: 0; }
 .next-link { display: block; word-break: break-all; color: var(--ink); font-weight: 700; }
 .go-sub { background: var(--card); color: var(--ink); border: 1px solid var(--ink); }
 .next-card .task-body { padding-bottom: 12px; }
@@ -325,6 +327,18 @@ li.task { border-bottom: 1px dashed var(--line); }
     </div>
   </div>
 </div>
+<!-- リンクを開いて戻ってきたときの「始めた？」 -->
+<div class="sheet" id="confirmSheet" hidden role="dialog" aria-labelledby="confirmTitle">
+  <div class="sheet-inner">
+    <h3 id="confirmTitle">始めた？</h3>
+    <p id="confirmText"></p>
+    <div class="confirm-actions">
+      <button type="button" class="go" id="confirmYes">始めた</button>
+      <button type="button" class="go go-sub" id="confirmNo">まだ</button>
+    </div>
+  </div>
+</div>
+
 <!-- 課題名を候補から選ぶモーダル -->
 <div class="modal-back" id="titleModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titleModalHead">
@@ -947,7 +961,18 @@ function waitingCard(t, isNext) {
     open.append(el("small", null, "作業する場所がすぐ開きます"));
     open.type = "button";
     if (isNext) open.id = "btnOpenLink";
-    open.addEventListener("click", () => { window.open(t.link, "_blank", "noopener"); start(open); });
+    // リンクを開いた時刻は「見返した時刻」。着手は、戻ってきたときの「始めた？」で確定する
+    open.addEventListener("click", async () => {
+      const now = Date.now();
+      const updated = { ...t, lookedAt: now, reasons: [...picked],
+        firstStep: stepInput ? (stepInput.value.trim() || null) : (t.firstStep || null) };
+      window.open(t.link, "_blank", "noopener");
+      try {
+        await store.save(updated);
+        localStorage.setItem(K("pendingStart"), JSON.stringify({ id: t.id, at: now }));
+      } catch (e) { showToast("保存できませんでした"); }
+      render();
+    });
     body.append(open);
   }
   const go = el("button", t.link ? "go go-sub" : "go", "一手を始める");
@@ -1087,6 +1112,34 @@ function doneCard(t) {
   return li;
 }
 
+// 「始めた？」：リンクを開いた課題がまだ始まっていなければ聞く。何時間後に答えても、着手時刻はリンクを開いた時刻
+function readPending() { try { return JSON.parse(localStorage.getItem(K("pendingStart")) || "null"); } catch (e) { return null; } }
+function clearPending() { try { localStorage.removeItem(K("pendingStart")); } catch (e) {} $("confirmSheet").hidden = true; }
+async function checkPending() {
+  const p = readPending();
+  if (!p) return;
+  try { tasks = await store.all(); } catch (e) { return; }
+  const t = tasks.find(x => x.id === p.id);
+  if (!t || t.chakushuAt) { clearPending(); render(); return; }
+  $("confirmText").textContent = "「" + t.title + "」のリンクを " + clock(p.at) + " に開きました。そのまま始めましたか？";
+  $("confirmSheet").hidden = false;
+}
+$("confirmYes").addEventListener("click", async () => {
+  const p = readPending();
+  clearPending();
+  if (!p) return;
+  try {
+    const t = (await store.all()).find(x => x.id === p.id);
+    if (!t || t.chakushuAt) { render(); return; }
+    const updated = Doit.confirmStart(t, p.at);
+    await store.save(updated);
+    openSheet(updated, () => store.save(t));
+  } catch (e) { showToast("保存できませんでした"); }
+  render();
+});
+$("confirmNo").addEventListener("click", () => { clearPending(); showToast("「次はこれ」に残しておきます"); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPending(); });
+
 // URLの入口（?add=課題名&link=URL）。放り込んだら引数を消し、再読み込みで二重にしない
 async function takeAddParams() {
   if (!/[?&](add|link)=/.test(location.search)) return;
@@ -1099,7 +1152,7 @@ async function takeAddParams() {
     showToast("放り込みました：" + got.title);
   } catch (e) { showToast("保存できませんでした"); }
 }
-store.init().then(takeAddParams).then(render);
+store.init().then(takeAddParams).then(render).then(checkPending);
 </script>
 </body>
 </html>
