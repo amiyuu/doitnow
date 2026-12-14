@@ -81,3 +81,31 @@ test("confirmStart: まだ始めていないときだけ時刻を入れる", () 
   assert.strictEqual(Doit.confirmStart({ chakushuAt: null }, 5).chakushuAt, 5);
   assert.strictEqual(Doit.confirmStart({ chakushuAt: 3 }, 5).chakushuAt, 3);
 });
+
+const empty = () => ({ tasks: [], stepTemplates: ["ファイルを開く"], hiddenRoutines: [] });
+test("importData: AC-11b 二回読み込んでも二重にならない", () => {
+  const text = Doit.exportData({ tasks: FIXTURE, stepTemplates: ["ファイルを開く", "自分の一手"], hiddenRoutines: ["古い課題"] });
+  const once = Doit.importData(text, empty());
+  assert.strictEqual(once.tasks.length, FIXTURE.length);
+  assert.strictEqual(once.added, FIXTURE.length);
+  assert.deepStrictEqual(once.stepTemplates, ["ファイルを開く", "自分の一手"]);
+  assert.deepStrictEqual(once.hiddenRoutines, ["古い課題"]);
+  const twice = Doit.importData(text, once);
+  assert.strictEqual(twice.tasks.length, FIXTURE.length);
+  assert.strictEqual(twice.added, 0);
+});
+test("importData: 今ある課題は上書きしない・テンプレは10個まで", () => {
+  const cur = { tasks: [{ id: "A", title: "今の版" }], stepTemplates: ["a", "b", "c", "d", "e", "f", "g", "h"], hiddenRoutines: [] };
+  const text = Doit.exportData({ tasks: [{ id: "A", title: "古い版" }], stepTemplates: ["x", "y", "z"], hiddenRoutines: [] });
+  const r = Doit.importData(text, cur);
+  assert.strictEqual(r.tasks.find(t => t.id === "A").title, "今の版");
+  assert.strictEqual(r.stepTemplates.length, 10);
+});
+test("importData: AC-11c 形が違えば throw し、今の記録は変わらない", () => {
+  const cur = empty();
+  const snapshot = JSON.stringify(cur);
+  for (const bad of ["メモの文章", '{"app":"other"}', '{"app":"doitnow","tasks":"x"}', '{"app":"doitnow","tasks":[{"title":"idなし"}]}']) {
+    assert.throws(() => Doit.importData(bad, cur), /invalid/, bad);
+  }
+  assert.strictEqual(JSON.stringify(cur), snapshot);
+});

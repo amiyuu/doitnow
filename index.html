@@ -173,6 +173,7 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-title { font-family: "Zen Maru Gothic", sans-serif; font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
 .next-meta { color: var(--muted); font-size: .82rem; }
 .next-due { display: inline-block; margin: 4px 0 2px; padding: 1px 10px; border-radius: 999px; background: var(--marker); color: var(--ink); font-size: .82rem; font-weight: 700; }
+.backup .btn-save { margin-top: 8px; }
 .confirm-actions { display: flex; gap: 10px; margin-top: 12px; }
 .confirm-actions .go { flex: 1; margin-top: 0; }
 .next-link { display: block; word-break: break-all; color: var(--ink); font-weight: 700; }
@@ -317,6 +318,15 @@ input, textarea, select { font-size: 16px !important; }
   <!-- ===== 集計タブ ===== -->
   <section id="tab-stats" hidden>
     <div id="stats"></div>
+    <section class="stat backup">
+      <h2>記録の書き出し・読み込み</h2>
+      <p class="note">ホーム画面のアプリへの引っ越しや、記録が消えたときのために使います。記録はこのスマホの外には送られません。</p>
+      <button type="button" class="btn-save" id="exportBtn">書き出し（コピー）</button>
+      <textarea id="exportText" rows="3" readonly hidden></textarea>
+      <label for="importText">読み込む記録を貼り付け</label>
+      <textarea id="importText" rows="3" placeholder="書き出した文字をここに貼り付け"></textarea>
+      <button type="button" class="btn-save" id="importBtn">貼り付けて読み込む</button>
+    </section>
   </section>
 </main>
 
@@ -1155,6 +1165,30 @@ $("confirmYes").addEventListener("click", async () => {
 });
 $("confirmNo").addEventListener("click", () => { clearPending(); showToast("「次はこれ」に残しておきます"); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPending(); });
+
+// 記録の書き出し・読み込み
+$("exportBtn").addEventListener("click", async () => {
+  const text = Doit.exportData({ tasks, stepTemplates, hiddenRoutines: [...hiddenSet()] });
+  $("exportText").value = text;
+  try { await navigator.clipboard.writeText(text); showToast("コピーしました。読み込む側で貼り付けてください"); }
+  catch (e) { $("exportText").hidden = false; $("exportText").select(); showToast("下の文字を全部コピーしてください"); }
+});
+$("importBtn").addEventListener("click", async () => {
+  let r;
+  // テンプレをまだ一度も変えていない（初期のまま）なら、読み込んだテンプレをそのまま使う
+  const customized = localStorage.getItem(K("stepTemplates")) !== null;
+  try { r = Doit.importData($("importText").value, { tasks, stepTemplates: customized ? stepTemplates : [], hiddenRoutines: [...hiddenSet()] }); }
+  catch (e) { showToast("読み込めませんでした。書き出した文字をそのまま貼り付けてください"); return; }
+  try {
+    const have = new Set(tasks.map(t => t.id));
+    for (const t of r.tasks) if (!have.has(t.id)) await store.save(t);
+    stepTemplates = r.stepTemplates; saveTemplates();
+    localStorage.setItem(K("hiddenRoutines"), JSON.stringify(r.hiddenRoutines));
+    $("importText").value = "";
+    showToast(r.added + "件読み込みました");
+  } catch (e) { showToast("読み込めませんでした"); }
+  render();
+});
 
 // URLの入口（?add=課題名&link=URL）。放り込んだら引数を消し、再読み込みで二重にしない
 async function takeAddParams() {
