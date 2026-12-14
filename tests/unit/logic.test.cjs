@@ -56,3 +56,13 @@ test("parseBulk: Review Focus 2 行頭の記号と全角空白だけの行を除
   assert.deepStrictEqual(Doit.parseBulk("・英語\n- [ ] 統計\n　\n□フォーム\r\n"), ["英語", "統計", "フォーム"]);
   assert.deepStrictEqual(Doit.parseBulk("- [x] 済み\n* 箇条\n■ 四角"), ["済み", "箇条", "四角"]);
 });
+
+test("readAddParams: 課題名とリンクを読む", () => {
+  assert.deepStrictEqual(Doit.readAddParams("?add=%E8%8B%B1%E8%AA%9E&link=https%3A%2F%2Fexample.com"), { title: "英語", link: "https://example.com" });
+  assert.deepStrictEqual(Doit.readAddParams("?add=%20英語%20"), { title: "英語", link: null });
+  assert.strictEqual(Doit.readAddParams(""), null);
+});
+test("readAddParams: Review Focus 3 課題名がない・危ないリンク", () => {
+  assert.strictEqual(Doit.readAddParams("?link=https://example.com"), null);
+  assert.deepStrictEqual(Doit.readAddParams("?add=英語&link=javascript:alert(1)"), { title: "英語", link: null });
+});

@@ -108,7 +108,16 @@
       .filter(Boolean);
   }
 
-  const Doit = { parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // URLの入口：?add=課題名&link=URL（ショートカットや Siri から放り込む）
+  function readAddParams(search) {
+    const q = new URLSearchParams(search || "");
+    const title = (q.get("add") || "").trim();
+    if (!title) return null;
+    const link = q.get("link");
+    return { title, link: isValidLink(link) ? link.trim() : null };
+  }
+
+  const Doit = { readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

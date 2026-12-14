@@ -1042,7 +1042,19 @@ function doneCard(t) {
   return li;
 }
 
-store.init().then(render);
+// URLの入口（?add=課題名&link=URL）。放り込んだら引数を消し、再読み込みで二重にしない
+async function takeAddParams() {
+  if (!/[?&](add|link)=/.test(location.search)) return;
+  const got = Doit.readAddParams(location.search);
+  history.replaceState(null, "", location.pathname);
+  if (!got) return;
+  try {
+    await store.save(Doit.makeTask({ title: got.title, link: got.link, now: Date.now() }));
+    unhideRoutine(baseName(got.title));
+    showToast("放り込みました：" + got.title);
+  } catch (e) { showToast("保存できませんでした"); }
+}
+store.init().then(takeAddParams).then(render);
 </script>
 </body>
 </html>
