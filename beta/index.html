@@ -221,6 +221,13 @@ li.task { border-bottom: 1px dashed var(--line); }
 .rank li:last-child { border-bottom: 0; }
 .rank b { white-space: nowrap; }
 .advice { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--marker); background: var(--paper); border-radius: 6px; font-size: .9rem; }
+
+/* スマホで心地よく：二度押しで拡大しない・押した瞬間に反応・入力欄で拡大しない */
+button, summary, a, input, textarea, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { transition: transform 60ms ease, opacity 60ms ease; }
+button:active:not(:disabled) { transform: scale(.97); opacity: .85; }
+input, textarea, select { font-size: 16px !important; }
+.pick-list { overscroll-behavior: contain; }
 </style>
 </head>
 <body>
@@ -229,8 +236,8 @@ li.task { border-bottom: 1px dashed var(--line); }
   <p class="sub">2分でできる最初の一手だけ、やってみる。</p>
 
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="start" aria-selected="true">着手</button>
-    <button type="button" role="tab" data-tab="list" aria-selected="false">一覧<span class="badge" id="listBadge" hidden></span></button>
+    <button type="button" role="tab" data-tab="start" aria-selected="true">放り込む</button>
+    <button type="button" role="tab" data-tab="list" aria-selected="false">次はこれ<span class="badge" id="listBadge" hidden></span></button>
     <button type="button" role="tab" data-tab="stats" aria-selected="false">集計</button>
   </nav>
 
@@ -311,7 +318,7 @@ li.task { border-bottom: 1px dashed var(--line); }
 <!-- 着手した後に出るシート -->
 <div class="sheet" id="sheet" hidden role="dialog" aria-labelledby="sheetTitle">
   <div class="sheet-inner">
-    <h3 id="sheetTitle">着手できました！</h3>
+    <h3 id="sheetTitle">始められました！</h3>
     <p id="sheetText"></p>
     <div class="choices" id="iyasa">
       <button type="button" data-v="1">1</button>
@@ -442,7 +449,7 @@ function showTab(name) {
 let sheetTask = null, sheetUndo = null;
 function openSheet(task, undo) {
   sheetTask = task; sheetUndo = undo;
-  $("sheetText").textContent = "「" + task.title + "」　着手する前、どれくらい嫌でしたか？（任意）";
+  $("sheetText").textContent = "「" + task.title + "」　始める前、どれくらい嫌でしたか？（任意）";
   document.querySelectorAll("#iyasa button").forEach(b => b.setAttribute("aria-pressed", false));
   $("sheet").hidden = false;
 }
@@ -577,6 +584,10 @@ document.querySelectorAll("#titleModal .mode button").forEach(b => b.addEventLis
 }));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("titleModal").hidden) closeTitleModal(); });
 $("title").addEventListener("input", () => renderRoutines());
+// 入力欄をタップしたら、キーボードに隠れないよう画面の真ん中へ
+document.addEventListener("focusin", e => {
+  if (e.target.matches("input, textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+});
 // 同じ課題名なら、前回のリンクと一手を空欄にだけ入れる（入れたら見えるように開く）
 function fillPrevious() {
   const prev = Doit.previousFor(tasks, $("title").value.trim());
@@ -776,7 +787,7 @@ function renderLists() {
   nb.innerHTML = "";
   nb.append(el("h2", "sec", "次はこれ"));
   if (next) nb.append(waitingCard(next, true));
-  else nb.append(el("p", "empty", "まだ着手していない課題はありません"));
+  else nb.append(el("p", "empty", "まだ始めていない課題はありません"));
   $("otherHead").hidden = !others.length;
   $("otherCount").textContent = others.length;
   $("otherToggle").textContent = showOthers ? "たたむ" : "表示する";
@@ -784,7 +795,7 @@ function renderLists() {
   ul.innerHTML = ""; ul2.innerHTML = "";
   ul.hidden = !showOthers || !others.length;
   others.forEach(t => ul.append(waitingCard(t)));
-  if (!doing.length) ul2.append(el("li", "empty", "着手した課題がここに出ます"));
+  if (!doing.length) ul2.append(el("li", "empty", "始めた課題がここに出ます"));
   doing.forEach(t => ul2.append(doingCard(t)));
   // 完了した課題（嫌さを後から答えたり直したりできる）
   const doneList = tasks.filter(t => t.completedAt).sort((a, b) => b.completedAt - a.completedAt);
@@ -987,7 +998,7 @@ function waitingCard(t, isNext) {
 
 // 取り組み中の課題
 function doingCard(t) {
-  const li = cardHead(t, "着手から" + since(t.chakushuAt));
+  const li = cardHead(t, "始めてから" + since(t.chakushuAt));
   if (openId !== t.id) return li;
   const body = el("div", "task-body");
   if (t.firstStep) body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
@@ -997,12 +1008,12 @@ function doingCard(t) {
   const [forgot, manual] = manualTime("押し忘れた（完了した日時を入力）");
   done.addEventListener("click", async () => {
     const at = manual.value ? new Date(manual.value).getTime() : Date.now();
-    if (at < t.chakushuAt) { showToast("完了の時刻が着手より前になっています"); return; }
+    if (at < t.chakushuAt) { showToast("完了の時刻が始めた時刻より前になっています"); return; }
     done.disabled = true;
     try {
       await store.save({ ...t, completedAt: at, completedManual: !!manual.value });
       openId = null;
-      showToast(t.firstStep ? "完了！ 一手から最後まで行けました" : "完了！ 着手から" + since(t.chakushuAt, at));
+      showToast(t.firstStep ? "完了！ 一手から最後まで行けました" : "完了！ 始めてから" + since(t.chakushuAt, at));
       render();
     } catch (e) { showToast("保存できませんでした。もう一度押してください"); done.disabled = false; }
   });
@@ -1027,7 +1038,7 @@ const dayKey = Doit.dayKey;
 function renderStats() {
   const box = $("stats");
   const started = tasks.filter(t => t.chakushuAt);
-  if (!started.length) { box.innerHTML = '<p class="empty" style="margin-top:14px">一手に着手すると、ここに記録が出ます。</p>'; return; }
+  if (!started.length) { box.innerHTML = '<p class="empty" style="margin-top:14px">一手を始めると、ここに記録が出ます。</p>'; return; }
   const st = Doit.computeStats(tasks, Date.now());
   let h = "";
 
@@ -1037,7 +1048,7 @@ function renderStats() {
 
   // 2. 着手できた日（継続）
   const days = new Set(started.map(t => dayKey(t.chakushuAt)));
-  h += '<section class="stat"><h2>着手できた日</h2><p class="big">' + st.streak + '<small>日連続</small></p><div class="week">';
+  h += '<section class="stat"><h2>始められた日</h2><p class="big">' + st.streak + '<small>日連続</small></p><div class="week">';
   const names = ["日", "月", "火", "水", "木", "金", "土"];
   for (let i = 6; i >= 0; i--) {
     const x = new Date(); x.setDate(x.getDate() - i);
@@ -1047,13 +1058,13 @@ function renderStats() {
 
   // 3. 嫌でも踏み出せた／一手から完了まで行けた
   h += '<div class="pair">' +
-       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + st.tough + '<small>回</small></p><p class="note">嫌さ4以上で着手</p></section>' +
+       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + st.tough + '<small>回</small></p><p class="note">嫌さ4以上で始めた</p></section>' +
        '<section class="stat"><h2>一手から完了まで</h2><p class="big">' + st.finished + '<small>回</small></p><p class="note">一手だけのつもりが最後まで</p></section>' +
        '</div>';
 
   // 4. よく使う一手
   h += '<section class="stat"><h2>よく使う一手</h2>';
-  if (!st.topSteps.length) h += '<p class="note">一手を書いて着手すると、ここに出ます。</p>';
+  if (!st.topSteps.length) h += '<p class="note">一手を書いて始めると、ここに出ます。</p>';
   else h += '<ul class="rank">' + st.topSteps.map(([s, c]) => '<li><span>' + esc(s) + '</span><b>' + c + '回</b></li>').join("") + '</ul>';
   h += '</section>';
 
@@ -1086,7 +1097,7 @@ let showDone = false;
 $("doneToggle").addEventListener("click", () => { showDone = !showDone; renderLists(); });
 function iyasaPicker(t) {
   const wrap = el("div", "iyasa-pick");
-  wrap.append(el("span", "q", t.iyasa ? "着手前の嫌さ（タップで直せます）" : "着手前の嫌さ（まだ答えていません）"));
+  wrap.append(el("span", "q", t.iyasa ? "始める前の嫌さ（タップで直せます）" : "始める前の嫌さ（まだ答えていません）"));
   const row = el("div", "choices");
   [1, 2, 3, 4, 5].forEach(v => {
     const b = el("button", null, String(v));
@@ -1106,7 +1117,7 @@ function doneCard(t) {
   if (openId !== t.id) return li;
   const body = el("div", "task-body");
   if (t.firstStep) body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
-  body.append(el("p", "empty", "着手から完了まで：" + since(t.chakushuAt, t.completedAt)));
+  body.append(el("p", "empty", "始めてから完了まで：" + since(t.chakushuAt, t.completedAt)));
   body.append(iyasaPicker(t), editBlock(t));
   li.append(body);
   return li;
