@@ -117,6 +117,10 @@ input::-webkit-date-and-time-value { text-align: left; }
   font-family: "Zen Maru Gothic", sans-serif; font-size: 1rem; font-weight: 700;
 }
 .btn-now:disabled, .btn-later:disabled { opacity: .4; cursor: not-allowed; }
+.more summary { cursor: pointer; font-weight: 700; font-size: .92rem; padding: 12px 0 4px; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::before { content: "＋ "; }
+.more[open] summary::before { content: "－ "; }
 .panel { margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 16px; }
 .choices { display: flex; gap: 8px; }
 .choices button {
@@ -226,31 +230,24 @@ li.task { border-bottom: 1px dashed var(--line); }
 
   <!-- ===== 着手タブ ===== -->
   <section id="tab-start">
-    <label for="title" style="margin-top:14px">課題名</label>
+    <label for="title" style="margin-top:14px">やらなきゃいけないこと</label>
     <div class="title-row">
-      <input type="text" id="title" placeholder="例：英語のレポート" autocomplete="off">
+      <input type="text" id="title" placeholder="例：英語のレポート" autocomplete="off" enterkeyhint="done">
       <button type="button" class="pick-btn" id="pickTitle" hidden>候補から選ぶ</button>
     </div>
-    <label for="firstStep">最初の一手<span class="hint">選ぶか、自分で書く</span></label>
+    <button type="button" class="btn-now" id="btnDrop" disabled>放り込む<small>あとで「次はこれ」から一手だけ</small></button>
+    <button type="button" class="btn-later" id="btnNowStart" disabled>今やる<small>一手を始めたらタップ</small></button>
+    <details class="panel more" id="more">
+      <summary>一手・リンク・締め切りも書く<span class="hint">任意</span></summary>
+      <label for="firstStep">最初の一手<span class="hint">選ぶか、自分で書く</span></label>
     <div class="chips sugg" id="stepSugg"></div>
     <div class="title-row" style="margin-top:8px">
       <input type="text" id="firstStep" placeholder="自分で書く（例：Wordを開く）" autocomplete="off">
       <button type="button" class="pick-btn" id="addTemplate" disabled>テンプレに追加</button>
     </div>
     <button type="button" class="link" id="stepEdit">テンプレを編集</button>
-    <label>嫌さ<span class="hint">任意・今の気持ち</span></label>
-    <div class="choices" id="iyasaIn">
-      <button type="button" data-v="1">1</button>
-      <button type="button" data-v="2">2</button>
-      <button type="button" data-v="3">3</button>
-      <button type="button" data-v="4">4</button>
-      <button type="button" data-v="5">5</button>
-    </div>
-    <div class="scale-ends"><span>平気</span><span>かなり嫌</span></div>
-
-    <button type="button" class="btn-now" id="btnNow" disabled>今すぐ着手する<small>一手を始めたらタップ</small></button>
-    <button type="button" class="btn-later" id="btnLater" disabled aria-expanded="false">今はできない（やらなきゃ）<small>取り掛かれる時刻を決めて登録</small></button>
-    <div class="panel" id="laterPanel" hidden>
+      <label for="link">作業する場所のリンク<span class="hint">任意・Classroomの課題ページなど</span></label>
+      <input type="url" id="link" placeholder="https://" autocomplete="off" inputmode="url">
       <label>いつから取り掛かれる？</label>
       <div class="choices" id="startable">
         <button type="button" data-v="0" aria-pressed="true">今から</button>
@@ -273,8 +270,7 @@ li.task { border-bottom: 1px dashed var(--line); }
         <button type="button" data-v="2">普通</button>
         <button type="button" data-v="3">重い</button>
       </div>
-      <button type="button" class="btn-save" id="btnLaterSave">やらなきゃに登録</button>
-    </div>
+    </details>
   </section>
 
   <!-- ===== 一覧タブ ===== -->
@@ -560,36 +556,36 @@ $("title").addEventListener("input", () => renderRoutines());
 $("firstStep").addEventListener("input", () => renderRoutines());
 
 // 今すぐ着手（カードのタップ、または新しい課題）
-async function startNow(title, firstStep) {
+async function startNow(title, firstStep, link) {
   const now = Date.now();
-  const iyasa = form.iyasa ? Number(form.iyasa) : null;
-  const task = { id: newId(), title, firstStep: firstStep || null, yaranakyaAt: now, startableAt: now, chakushuAt: now, nowStart: true, iyasa };
+  const task = { ...Doit.makeTask({ title, firstStep, link, now }), chakushuAt: now, nowStart: true };
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    if (iyasa) showToast(iyasa >= 4 ? "嫌さ" + iyasa + "でも踏み出せました！" : "着手できました！ その調子です");
-    else openSheet(task, () => store.remove(task.id));
+    openSheet(task, () => store.remove(task.id));
     render();
-  } catch (e) { showToast("保存できませんでした。もう一度押してください"); }
+    return true;
+  } catch (e) { showToast("保存できませんでした。もう一度押してください"); return false; }
 }
 
 // 新しい課題の入力
 const form = { startIn: 0 };
 function checkReady() {
   const ok = !!$("title").value.trim();
-  $("btnNow").disabled = !ok;
-  $("btnLater").disabled = !ok;
-  $("btnLaterSave").disabled = !(ok && (form.startIn !== "custom" || $("startTime").value) && (form.due !== "date" || $("dueDate").value));
+  $("btnNowStart").disabled = !ok;
+  $("btnDrop").disabled = !(ok && (form.startIn !== "custom" || $("startTime").value) && (form.due !== "date" || $("dueDate").value));
 }
 $("title").addEventListener("input", checkReady);
-$("btnNow").addEventListener("click", async () => {
-  await startNow($("title").value.trim(), $("firstStep").value.trim());
-  resetForm();
-});
-$("btnLater").addEventListener("click", () => {
-  const open = $("laterPanel").hidden;
-  $("laterPanel").hidden = !open;
-  $("btnLater").setAttribute("aria-expanded", open);
+// リンク欄は空か、http:// / https:// で始まるものだけ
+function linkValue() {
+  const v = $("link").value.trim();
+  if (v && !Doit.isValidLink(v)) { showToast("リンクは http:// か https:// で始まるものだけです"); return undefined; }
+  return v || null;
+}
+$("btnNowStart").addEventListener("click", async () => {
+  const link = linkValue();
+  if (link === undefined) return;
+  if (await startNow($("title").value.trim(), $("firstStep").value.trim(), link)) resetForm();
 });
 document.querySelectorAll("#startable button").forEach(b => b.addEventListener("click", () => {
   form.startIn = b.dataset.v === "custom" ? "custom" : Number(b.dataset.v);
@@ -634,17 +630,18 @@ function calcDue(now) {
   }
   return null;
 }
-$("btnLaterSave").addEventListener("click", async () => {
+$("btnDrop").addEventListener("click", async () => {
+  const link = linkValue();
+  if (link === undefined) return;
   const now = Date.now();
   const title = $("title").value.trim();
-  const task = { id: newId(), title, firstStep: $("firstStep").value.trim() || null, yaranakyaAt: now, startableAt: calcStartable(now), chakushuAt: null, iyasa: null,
-    deadline: calcDue(now), weight: form.weight ? Number(form.weight) : null };
-  if (form.iyasa) task.iyasa = Number(form.iyasa);
-  $("btnLaterSave").disabled = true;
+  const task = Doit.makeTask({ title, firstStep: $("firstStep").value.trim(), link, now,
+    startableAt: calcStartable(now), deadline: calcDue(now), weight: form.weight ? Number(form.weight) : null });
+  $("btnDrop").disabled = true;
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    showToast(task.startableAt > now + 60000 ? clock(task.startableAt) + "から取り掛かる予定で登録しました" : "登録しました。一覧から着手できます");
+    showToast(task.startableAt > now + 60000 ? "放り込みました（" + clock(task.startableAt) + "から）" : "放り込みました：" + title);
     resetForm();
     render();
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); checkReady(); }
@@ -656,10 +653,9 @@ function resetForm() {
   $("startTime").hidden = true;
   form.due = null; form.weight = null;
   $("dueDate").value = ""; $("dueDate").hidden = true;
-  form.iyasa = null;
-  document.querySelectorAll("#due button, #weight button, #iyasaIn button").forEach(b => b.setAttribute("aria-pressed", false));
-  $("laterPanel").hidden = true;
-  $("btnLater").setAttribute("aria-expanded", false);
+  $("link").value = "";
+  document.querySelectorAll("#due button, #weight button").forEach(b => b.setAttribute("aria-pressed", false));
+  $("more").open = false;
   checkReady();
   renderRoutines();
 }
@@ -981,8 +977,6 @@ async function render() {
   renderLists();
   if (currentTab === "stats") renderStats();
 }
-// 嫌さ（最初の入力欄）
-toggleChoice("iyasaIn", "iyasa");
 
 // 完了した課題の表示
 let showDone = false;

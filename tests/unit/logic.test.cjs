@@ -28,3 +28,23 @@ test("pickNext: 今取り掛かれる課題を先に、なければ全体の1位
   assert.strictEqual(Doit.pickNext([w[0]], NOW).id, "later");
   assert.strictEqual(Doit.pickNext([], NOW), null);
 });
+
+test("isValidLink: http/https だけ", () => {
+  assert.strictEqual(Doit.isValidLink("https://classroom.google.com/c/1"), true);
+  assert.strictEqual(Doit.isValidLink(" http://example.com "), true);
+  assert.strictEqual(Doit.isValidLink("javascript:alert(1)"), false);
+  assert.strictEqual(Doit.isValidLink("classroom.google.com"), false);
+  assert.strictEqual(Doit.isValidLink(""), false);
+});
+test("makeTask: 課題名だけで作れ、不正なリンクは捨てる", () => {
+  const t = Doit.makeTask({ title: "英語", link: "ftp://x", now: 1 });
+  assert.strictEqual(t.title, "英語");
+  assert.strictEqual(t.link, null);
+  assert.strictEqual(t.firstStep, null);
+  assert.strictEqual(t.yaranakyaAt, 1);
+  assert.strictEqual(t.startableAt, 1);
+  assert.strictEqual(t.chakushuAt, null);
+  assert.strictEqual(t.lookedAt, null);
+  assert.ok(t.id);
+  assert.strictEqual(Doit.makeTask({ title: "英語", link: " https://a.example ", now: 1 }).link, "https://a.example");
+});

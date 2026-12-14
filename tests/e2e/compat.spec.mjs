@@ -34,9 +34,8 @@ test("Review Focus 5 確認用（/beta/）で操作しても本番の記録は�
   await seed(page, { tasks: FIXTURE });
   await page.goto("/beta/");
   await page.locator("#title").fill("確認用の課題");
-  await page.locator("#btnLater").click();
-  await page.locator("#btnLaterSave").click();
-  await expect(page.locator("#toast")).toContainText("登録しました");
+  await page.locator("#btnDrop").click();
+  await expect(page.locator("#toast")).toContainText("放り込みました");
   expect(await readTasks(page, "")).toEqual(FIXTURE);
   expect((await readTasks(page, "beta-")).map(t => t.title)).toEqual(["確認用の課題"]);
 });

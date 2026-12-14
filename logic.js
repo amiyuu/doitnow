@@ -87,7 +87,20 @@
     };
   }
 
-  const Doit = { storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // 作業する場所のリンク：http:// か https:// で始まるものだけ受け付ける
+  function isValidLink(s) { return typeof s === "string" && /^https?:\/\/\S+$/i.test(s.trim()); }
+  const newId = () => "t" + Date.now() + Math.random().toString(36).slice(2, 6);
+  // 放り込んだ課題（必須は課題名だけ）
+  function makeTask({ title, firstStep = null, link = null, now, startableAt, deadline = null, weight = null }) {
+    return {
+      id: newId(), title, firstStep: firstStep || null,
+      link: isValidLink(link) ? link.trim() : null,
+      yaranakyaAt: now, startableAt: startableAt == null ? now : startableAt,
+      chakushuAt: null, iyasa: null, deadline: deadline || null, weight: weight || null, lookedAt: null,
+    };
+  }
+
+  const Doit = { isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
