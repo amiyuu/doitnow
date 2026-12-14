@@ -121,6 +121,7 @@ input::-webkit-date-and-time-value { text-align: left; }
 .more summary::-webkit-details-marker { display: none; }
 .more summary::before { content: "＋ "; }
 .more[open] summary::before { content: "－ "; }
+textarea { width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; resize: vertical; }
 .panel { margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 16px; }
 .choices { display: flex; gap: 8px; }
 .choices button {
@@ -237,6 +238,12 @@ li.task { border-bottom: 1px dashed var(--line); }
     </div>
     <button type="button" class="btn-now" id="btnDrop" disabled>放り込む<small>あとで「次はこれ」から一手だけ</small></button>
     <button type="button" class="btn-later" id="btnNowStart" disabled>今やる<small>一手を始めたらタップ</small></button>
+    <button type="button" class="link" id="bulkOpen" aria-expanded="false">メモからまとめて貼り付け</button>
+    <div class="panel" id="bulkBox" hidden>
+      <label for="bulkText">1行に1つずつ<span class="hint">メモの箇条書きをそのまま貼れます</span></label>
+      <textarea id="bulkText" rows="5" placeholder="英語のレポート&#10;統計の課題&#10;奨学金のフォーム"></textarea>
+      <button type="button" class="btn-save" id="bulkDrop" disabled>まとめて放り込む</button>
+    </div>
     <details class="panel more" id="more">
       <summary>一手・リンク・締め切りも書く<span class="hint">任意</span></summary>
       <label for="firstStep">最初の一手<span class="hint">選ぶか、自分で書く</span></label>
@@ -645,6 +652,32 @@ $("btnDrop").addEventListener("click", async () => {
     resetForm();
     render();
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); checkReady(); }
+});
+// メモからまとめて放り込む
+$("bulkOpen").addEventListener("click", () => {
+  const open = $("bulkBox").hidden;
+  $("bulkBox").hidden = !open;
+  $("bulkOpen").setAttribute("aria-expanded", open);
+  if (open) $("bulkText").focus();
+});
+function updateBulk() {
+  const n = Doit.parseBulk($("bulkText").value).length;
+  $("bulkDrop").textContent = n ? "まとめて放り込む（" + n + "件）" : "まとめて放り込む";
+  $("bulkDrop").disabled = !n;
+}
+$("bulkText").addEventListener("input", updateBulk);
+$("bulkDrop").addEventListener("click", async () => {
+  const titles = Doit.parseBulk($("bulkText").value);
+  if (!titles.length) return;
+  $("bulkDrop").disabled = true;
+  const now = Date.now();
+  try {
+    for (const title of titles) { await store.save(Doit.makeTask({ title, now })); unhideRoutine(baseName(title)); }
+    showToast(titles.length + "件を放り込みました");
+    $("bulkText").value = ""; $("bulkBox").hidden = true; $("bulkOpen").setAttribute("aria-expanded", false);
+  } catch (e) { showToast("保存できませんでした。もう一度押してください"); }
+  updateBulk();
+  render();
 });
 function resetForm() {
   $("title").value = ""; $("firstStep").value = ""; $("startTime").value = "";

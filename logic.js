@@ -100,7 +100,15 @@
     };
   }
 
-  const Doit = { isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // メモから貼り付けた文章を、1行1件の課題名に分ける（行頭の箇条書きの記号は取り除く）
+  const BULLET = /^(?:-\s*\[[ xX]\]\s*|[・\-*□■]\s*)/;
+  function parseBulk(text) {
+    return String(text || "").split(/\r?\n/)
+      .map(line => line.replace(/^[\s\u3000]+/, "").replace(BULLET, "").replace(/^[\s\u3000]+|[\s\u3000]+$/g, ""))
+      .filter(Boolean);
+  }
+
+  const Doit = { parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

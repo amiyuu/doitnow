@@ -48,3 +48,11 @@ test("makeTask: 課題名だけで作れ、不正なリンクは捨てる", () =
   assert.ok(t.id);
   assert.strictEqual(Doit.makeTask({ title: "英語", link: " https://a.example ", now: 1 }).link, "https://a.example");
 });
+
+test("parseBulk: 1行1件、空行は数えない", () => {
+  assert.deepStrictEqual(Doit.parseBulk("英語\n\n統計\nフォーム"), ["英語", "統計", "フォーム"]);
+});
+test("parseBulk: Review Focus 2 行頭の記号と全角空白だけの行を除く", () => {
+  assert.deepStrictEqual(Doit.parseBulk("・英語\n- [ ] 統計\n　\n□フォーム\r\n"), ["英語", "統計", "フォーム"]);
+  assert.deepStrictEqual(Doit.parseBulk("- [x] 済み\n* 箇条\n■ 四角"), ["済み", "箇条", "四角"]);
+});
