@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { seed, openTab, FIXTURE, NOW } from "./helpers.mjs";
+import { seed, openTab, readTasks, FIXTURE, NOW } from "./helpers.mjs";
 
 test("AC-15a 改良前の記録がそのまま出る", async ({ page }) => {
   await page.clock.setFixedTime(NOW);
@@ -28,4 +28,15 @@ test("AC-15b 集計の数字が改良前と同じ", async ({ page }) => {
   await expect(sec("嫌でも踏み出せた").locator(".big")).toHaveText("2回");
   await expect(sec("一手から完了まで").locator(".big")).toHaveText("1回");
   await expect(sec("よく使う一手").locator(".rank li")).toHaveText(["ファイルを開く2回"]);
+});
+
+test("Review Focus 5 確認用（/beta/）で操作しても本番の記録は変わらない", async ({ page }) => {
+  await seed(page, { tasks: FIXTURE });
+  await page.goto("/beta/");
+  await page.locator("#title").fill("確認用の課題");
+  await page.locator("#btnLater").click();
+  await page.locator("#btnLaterSave").click();
+  await expect(page.locator("#toast")).toContainText("登録しました");
+  expect(await readTasks(page, "")).toEqual(FIXTURE);
+  expect((await readTasks(page, "beta-")).map(t => t.title)).toEqual(["確認用の課題"]);
 });
