@@ -1,0 +1,93 @@
+/* =========================================================
+   すぐ始める記録：画面に触らない計算だけを集めたファイル
+   ブラウザでは window.Doit、テスト（Node）では require で使う
+   ========================================================= */
+(function (root) {
+  "use strict";
+
+  // 確認用ページ（/beta/）は保存の名前を分け、本番の記録を書き換えない
+  function storageKey(name, pathname) {
+    return /\/beta\//.test(pathname || "") ? "beta-" + name : name;
+  }
+
+  // 末尾の番号を取り除いた名前（「BMケース課題4」→「BMケース課題」）。同じ科目をまとめるため
+  // 「7th」「第3回」のような書き方にも対応
+  const NUM_END = /[\s_\-－#＃第]*([0-9０-９]+)(st|nd|rd|th|回)?$/i;
+  const baseName = s => s.replace(NUM_END, "").trim() || s;
+  const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
+  function nextTitle(latest, n) {
+    const m = latest.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
+    if (!m) return latest + n;
+    const suffix = m[2] || "";
+    const num = /^(st|nd|rd|th)$/i.test(suffix) ? ordinal(n) : n + suffix;
+    return latest.slice(0, m.index) + num;
+  }
+  function numOf(s) {
+    const m = s.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
+    return m ? Number(m[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))) : 0;
+  }
+
+  // 課題名の候補：課題名（番号を除いた名前）ごとに、最後に使った時刻と次の番号をまとめる
+  function routines(tasks, hidden) {
+    const map = new Map();
+    [...tasks].sort((a, b) => (b.yaranakyaAt || 0) - (a.yaranakyaAt || 0)).forEach(t => {
+      if (!t.title) return;
+      const key = baseName(t.title);
+      if (hidden.has(key)) return;
+      const r = map.get(key);
+      if (!r) map.set(key, { title: key, latest: t.title, lastAt: t.yaranakyaAt || 0, firstStep: t.firstStep || null, count: 1, numbered: t.title !== key, maxNo: numOf(t.title) });
+      else {
+        r.count++;
+        r.numbered = r.numbered || t.title !== key;
+        r.maxNo = Math.max(r.maxNo, numOf(t.title));
+        if (!r.firstStep && t.firstStep) r.firstStep = t.firstStep;
+      }
+    });
+    const list = [...map.values()];
+    list.forEach(r => { if (r.numbered) r.next = nextTitle(r.latest, r.maxNo + 1); });
+    return list;
+  }
+
+  // 優先度：締め切りが近い順 → 同じなら軽い順（未選択は普通扱い）→ 取り掛かれる時刻の順
+  const startOf = t => t.startableAt || t.yaranakyaAt;
+  const wOf = t => t.weight || 2;
+  function byPriority(a, b) {
+    const da = a.deadline || Infinity, db = b.deadline || Infinity;
+    if (da !== db) return da - db;
+    if (wOf(a) !== wOf(b)) return wOf(a) - wOf(b);
+    return startOf(a) - startOf(b);
+  }
+  // 「次はこれ」：今取り掛かれる未着手の課題のうち優先度が一番高いもの（なければ全体の1位）
+  function waitingSorted(tasks) { return tasks.filter(t => !t.chakushuAt).sort(byPriority); }
+  function pickNext(tasks, now) {
+    const waiting = waitingSorted(tasks);
+    return waiting.find(t => startOf(t) <= now) || waiting[0] || null;
+  }
+
+  // 集計（一歩目に特化）
+  function dayKey(ms) { const d = new Date(ms); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
+  function computeStats(tasks, now) {
+    const started = tasks.filter(t => t.chakushuAt);
+    const weekAgo = now - 7 * 86400000;
+    const days = new Set(started.map(t => dayKey(t.chakushuAt)));
+    let streak = 0;
+    const d = new Date(now);
+    if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1);  // 今日まだなら昨日から数える
+    while (days.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
+    const withStep = started.filter(t => t.firstStep);
+    const stepCount = {};
+    withStep.forEach(t => { stepCount[t.firstStep] = (stepCount[t.firstStep] || 0) + 1; });
+    return {
+      thisWeek: started.filter(t => t.chakushuAt >= weekAgo).length,
+      total: started.length,
+      streak,
+      tough: started.filter(t => t.iyasa >= 4).length,
+      finished: withStep.filter(t => t.completedAt).length,
+      topSteps: Object.entries(stepCount).sort((a, b) => b[1] - a[1]).slice(0, 3),
+    };
+  }
+
+  const Doit = { storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  if (typeof module !== "undefined" && module.exports) module.exports = Doit;
+  else root.Doit = Doit;
+})(typeof window !== "undefined" ? window : this);

@@ -335,12 +335,15 @@ li.task { border-bottom: 1px dashed var(--line); }
   </div>
 </div>
 <div id="toast" role="status"></div>
+<script src="logic.js"></script>
 
 <script>
 /* =========================================================
    ① データの保存（ここは触らなくてOK）
    claude.ai上ではアカウントに保存。使えない時はこの端末に保存。
    ========================================================= */
+// 確認用ページ（/beta/）では保存の名前を分ける
+const K = name => Doit.storageKey(name, location.pathname);
 const store = {
   db: null, uid: null,
   async init() {
@@ -353,8 +356,8 @@ const store = {
     } catch (e) { /* 端末保存に切り替え */ }
   },
   col() { return this.db.collection("data/users/" + this.uid + "/tasks"); },
-  localAll() { try { return JSON.parse(localStorage.getItem("tasks") || "[]"); } catch (e) { return []; } },
-  localSet(list) { try { localStorage.setItem("tasks", JSON.stringify(list)); } catch (e) {} },
+  localAll() { try { return JSON.parse(localStorage.getItem(K("tasks")) || "[]"); } catch (e) { return []; } },
+  localSet(list) { try { localStorage.setItem(K("tasks"), JSON.stringify(list)); } catch (e) {} },
   async all() {
     if (this.db) { const s = await this.col().get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
     return this.localAll();
@@ -396,7 +399,7 @@ function showToast(msg) {
   const t = $("toast"); t.textContent = msg;
   clearTimeout(showToast.timer); showToast.timer = setTimeout(() => t.textContent = "", 3000);
 }
-const startOf = t => t.startableAt || t.yaranakyaAt;
+const startOf = Doit.startOf;
 const newId = () => "t" + Date.now() + Math.random().toString(36).slice(2, 6);
 
 /* =========================================================
@@ -445,63 +448,27 @@ $("sheetUndo").addEventListener("click", async () => {
    ⑤ 着手タブ
    ========================================================= */
 // 「いつもの一手」：過去の課題から、課題名ごとに最新の一手をカードにする
-function hiddenSet() { try { return new Set(JSON.parse(localStorage.getItem("hiddenRoutines") || "[]")); } catch (e) { return new Set(); } }
+function hiddenSet() { try { return new Set(JSON.parse(localStorage.getItem(K("hiddenRoutines")) || "[]")); } catch (e) { return new Set(); } }
 function hideRoutine(title) {
   const s = hiddenSet(); s.add(title);
-  try { localStorage.setItem("hiddenRoutines", JSON.stringify([...s])); } catch (e) {}
+  try { localStorage.setItem(K("hiddenRoutines"), JSON.stringify([...s])); } catch (e) {}
 }
 function unhideRoutine(title) {
   const s = hiddenSet(); s.delete(title);
-  try { localStorage.setItem("hiddenRoutines", JSON.stringify([...s])); } catch (e) {}
+  try { localStorage.setItem(K("hiddenRoutines"), JSON.stringify([...s])); } catch (e) {}
 }
-// 末尾の番号を取り除いた名前（「BMケース課題4」→「BMケース課題」）。同じ科目をまとめるため
-// 「7th」「第3回」のような書き方にも対応
-const NUM_END = /[\s_\-－#＃第]*([0-9０-９]+)(st|nd|rd|th|回)?$/i;
-const baseName = s => s.replace(NUM_END, "").trim() || s;
-const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
-function nextTitle(latest, n) {
-  const m = latest.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
-  if (!m) return latest + n;
-  const suffix = m[2] || "";
-  const num = /^(st|nd|rd|th)$/i.test(suffix) ? ordinal(n) : n + suffix;
-  return latest.slice(0, m.index) + num;
-}
-const numOf = s => {
-  const m = s.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
-  return m ? Number(m[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))) : 0;
-};
-function routines() {
-  const hidden = hiddenSet(), map = new Map();
-  [...tasks].sort((a, b) => (b.yaranakyaAt || 0) - (a.yaranakyaAt || 0)).forEach(t => {
-    if (!t.title) return;
-    const key = baseName(t.title);
-    if (hidden.has(key)) return;
-    const r = map.get(key);
-    if (!r) map.set(key, { title: key, latest: t.title, lastAt: t.yaranakyaAt || 0, firstStep: t.firstStep || null, count: 1, numbered: t.title !== key, maxNo: numOf(t.title) });
-    else {
-      r.count++;
-      r.numbered = r.numbered || t.title !== key;
-      r.maxNo = Math.max(r.maxNo, numOf(t.title));
-      if (!r.firstStep && t.firstStep) r.firstStep = t.firstStep;
-    }
-  });
-  const list = [...map.values()];
-  list.forEach(r => {
-    // 次の番号をつけた課題名（最新の書き方に合わせる）
-    if (r.numbered) r.next = nextTitle(r.latest, r.maxNo + 1);
-  });
-  return list;
-}
+const baseName = Doit.baseName;
+function routines() { return Doit.routines(tasks, hiddenSet()); }
 // 候補：課題名と一手を「別々に」使い回す（同じ科目でも一手は課題ごとに違うため）
 // 最初の一手のテンプレート（数が増えないので画面を圧迫しない）。ここに足せば選択肢が増える
 const DEFAULT_TEMPLATES = ["ファイルを開く", "タイトルだけ書く", "1つだけ書き出す", "5分だけ集中", "前回の振り返りをする", "資料を1ページ読む"];
 const MAX_TEMPLATES = 10;  // 増えすぎて画面を圧迫しないよう上限をつける
 let editTemplates = false;
 function loadTemplates() {
-  try { const v = JSON.parse(localStorage.getItem("stepTemplates")); if (Array.isArray(v)) return v; } catch (e) {}
+  try { const v = JSON.parse(localStorage.getItem(K("stepTemplates"))); if (Array.isArray(v)) return v; } catch (e) {}
   return [...DEFAULT_TEMPLATES];
 }
-function saveTemplates() { try { localStorage.setItem("stepTemplates", JSON.stringify(stepTemplates)); } catch (e) {} }
+function saveTemplates() { try { localStorage.setItem(K("stepTemplates"), JSON.stringify(stepTemplates)); } catch (e) {} }
 let stepTemplates = loadTemplates();
 
 function renderRoutines() {
@@ -709,14 +676,6 @@ function waitLabel(t) {
   if (s > Date.now()) return clock(s) + "から";
   return (t.startableAt && t.startableAt !== t.yaranakyaAt ? "取り掛かれる時刻から" : "やらなきゃから") + since(s);
 }
-// 優先度：締め切りが近い順 → 同じなら軽い順（未選択は普通扱い）→ 取り掛かれる時刻の順
-const wOf = t => t.weight || 2;
-function byPriority(a, b) {
-  const da = a.deadline || Infinity, db = b.deadline || Infinity;
-  if (da !== db) return da - db;
-  if (wOf(a) !== wOf(b)) return wOf(a) - wOf(b);
-  return startOf(a) - startOf(b);
-}
 function dueLabel(ms) {
   const a = new Date(); a.setHours(0, 0, 0, 0);
   const b = new Date(ms); b.setHours(0, 0, 0, 0);
@@ -742,21 +701,20 @@ let shownNextId = null;
 setInterval(() => {
   if (currentTab !== "list" || openId) return;
   const now = Date.now();
-  const waiting = tasks.filter(t => !t.chakushuAt).sort(byPriority);
-  const next = waiting.find(t => startOf(t) <= now) || waiting[0];
+  const next = Doit.pickNext(tasks, now);
   if ((next ? next.id : null) !== shownNextId) renderLists();
 }, 60000);
 $("otherToggle").addEventListener("click", () => { showOthers = !showOthers; renderLists(); });
 
 function renderLists() {
-  const waiting = tasks.filter(t => !t.chakushuAt).sort(byPriority);
+  const waiting = Doit.waitingSorted(tasks);
   const doing = tasks.filter(t => t.chakushuAt && !t.completedAt).sort((a, b) => b.chakushuAt - a.chakushuAt);
   $("listBadge").hidden = !waiting.length;
   $("listBadge").textContent = waiting.length;
   if (currentTab !== "list") return;
   // 「次はこれ」：今取り掛かれる課題のうち優先度が一番高いもの（なければ全体の1位）
   const now = Date.now();
-  const next = waiting.find(t => startOf(t) <= now) || waiting[0];
+  const next = Doit.pickNext(tasks, now);
   shownNextId = next ? next.id : null;
   const others = waiting.filter(t => t !== next);
   const nb = $("nextBox");
@@ -965,27 +923,22 @@ const adviceFor = {
   "完璧にやりたい": "最初は60点の下書きでOK。一手は「雑に書く」でも大丈夫です。",
   "時間がなかった": "「今はできない」で取り掛かれる時刻を決めて登録しておこう。"
 };
-function dayKey(ms) { const d = new Date(ms); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
+const dayKey = Doit.dayKey;
 
 function renderStats() {
   const box = $("stats");
   const started = tasks.filter(t => t.chakushuAt);
   if (!started.length) { box.innerHTML = '<p class="empty" style="margin-top:14px">一手に着手すると、ここに記録が出ます。</p>'; return; }
+  const st = Doit.computeStats(tasks, Date.now());
   let h = "";
 
   // 1. この7日間の一歩目（いちばん大事な数字）
-  const weekAgo = Date.now() - 7 * 86400000;
-  const thisWeek = started.filter(t => t.chakushuAt >= weekAgo).length;
-  h += '<section class="stat"><h2>この7日間に踏み出した一歩目</h2><p class="big">' + thisWeek + '<small>回</small></p>' +
-       '<p class="note">これまでの合計：' + started.length + '回</p></section>';
+  h += '<section class="stat"><h2>この7日間に踏み出した一歩目</h2><p class="big">' + st.thisWeek + '<small>回</small></p>' +
+       '<p class="note">これまでの合計：' + st.total + '回</p></section>';
 
   // 2. 着手できた日（継続）
   const days = new Set(started.map(t => dayKey(t.chakushuAt)));
-  let streak = 0;
-  const d = new Date();
-  if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1);  // 今日まだなら昨日から数える
-  while (days.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
-  h += '<section class="stat"><h2>着手できた日</h2><p class="big">' + streak + '<small>日連続</small></p><div class="week">';
+  h += '<section class="stat"><h2>着手できた日</h2><p class="big">' + st.streak + '<small>日連続</small></p><div class="week">';
   const names = ["日", "月", "火", "水", "木", "金", "土"];
   for (let i = 6; i >= 0; i--) {
     const x = new Date(); x.setDate(x.getDate() - i);
@@ -994,21 +947,15 @@ function renderStats() {
   h += '</div></section>';
 
   // 3. 嫌でも踏み出せた／一手から完了まで行けた
-  const tough = started.filter(t => t.iyasa >= 4).length;
-  const withStep = started.filter(t => t.firstStep);
-  const finished = withStep.filter(t => t.completedAt).length;
   h += '<div class="pair">' +
-       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + tough + '<small>回</small></p><p class="note">嫌さ4以上で着手</p></section>' +
-       '<section class="stat"><h2>一手から完了まで</h2><p class="big">' + finished + '<small>回</small></p><p class="note">一手だけのつもりが最後まで</p></section>' +
+       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + st.tough + '<small>回</small></p><p class="note">嫌さ4以上で着手</p></section>' +
+       '<section class="stat"><h2>一手から完了まで</h2><p class="big">' + st.finished + '<small>回</small></p><p class="note">一手だけのつもりが最後まで</p></section>' +
        '</div>';
 
   // 4. よく使う一手
-  const stepCount = {};
-  withStep.forEach(t => { stepCount[t.firstStep] = (stepCount[t.firstStep] || 0) + 1; });
-  const topSteps = Object.entries(stepCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
   h += '<section class="stat"><h2>よく使う一手</h2>';
-  if (!topSteps.length) h += '<p class="note">一手を書いて着手すると、ここに出ます。</p>';
-  else h += '<ul class="rank">' + topSteps.map(([s, c]) => '<li><span>' + esc(s) + '</span><b>' + c + '回</b></li>').join("") + '</ul>';
+  if (!st.topSteps.length) h += '<p class="note">一手を書いて着手すると、ここに出ます。</p>';
+  else h += '<ul class="rank">' + st.topSteps.map(([s, c]) => '<li><span>' + esc(s) + '</span><b>' + c + '回</b></li>').join("") + '</ul>';
   h += '</section>';
 
   // 5. 次の一手のヒント
