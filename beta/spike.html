@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="確かめ">
+<title>保存場所の確かめ</title>
+<style>body{font-family:sans-serif;padding:16px;line-height:1.6}li{margin:4px 0}</style>
+</head>
+<body>
+<h1>保存場所の確かめ</h1>
+<p id="where"></p>
+<ul id="list"></ul>
+<button type="button" id="clear">全部消す</button>
+<script>
+// ?add=… で開かれたら、その言葉をこのページの保存場所に追記するだけのページ
+const KEY = "beta-spike";
+const list = JSON.parse(localStorage.getItem(KEY) || "[]");
+const q = new URLSearchParams(location.search);
+if (q.get("add")) {
+  list.push({ title: q.get("add"), link: q.get("link") || "", at: new Date().toLocaleString(), from: navigator.standalone ? "ホーム画面" : "Safari" });
+  localStorage.setItem(KEY, JSON.stringify(list));
+  history.replaceState(null, "", location.pathname);
+}
+document.getElementById("where").textContent = "今は「" + (navigator.standalone ? "ホーム画面のアイコン" : "Safari") + "」で開いています。保存されている件数：" + list.length;
+const ul = document.getElementById("list");
+list.forEach(x => { const li = document.createElement("li"); li.textContent = x.at + "　" + x.title + (x.link ? "（" + x.link + "）" : "") + "　← " + x.from + "で受け取り"; ul.append(li); });
+document.getElementById("clear").onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+</script>
+</body>
+</html>
