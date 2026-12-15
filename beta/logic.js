@@ -154,7 +154,16 @@
     };
   }
 
-  const Doit = { exportData, importData, confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // 書き出しを勧めるか：課題があり、最後の書き出しから7日以上（書き出し前なら7日以上前の課題がある）
+  const BACKUP_EVERY = 7 * 86400000;
+  function needsBackup(tasks, lastExportAt, now) {
+    if (!tasks || !tasks.length) return false;
+    const last = Number(lastExportAt);
+    if (lastExportAt != null && Number.isFinite(last)) return now - last >= BACKUP_EVERY;
+    return tasks.some(t => Number.isFinite(t.yaranakyaAt) && now - t.yaranakyaAt >= BACKUP_EVERY);
+  }
+
+  const Doit = { needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

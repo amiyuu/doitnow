@@ -123,3 +123,15 @@ test("importData: Final 2 危ないリンクは捨てる", () => {
   assert.strictEqual(r.tasks.find(t => t.id === "b").link, null);
   assert.strictEqual(r.tasks.find(t => t.id === "c").link, "https://ok.example");
 });
+
+const DAY = 86400000;
+test("needsBackup: AC-11d 7日たったら書き出しを勧める", () => {
+  const now = Date.UTC(2026, 11, 15, 3);
+  const t = (ago) => ({ id: "x" + ago, title: "x", yaranakyaAt: now - ago * DAY });
+  assert.strictEqual(Doit.needsBackup([], null, now), false, "課題がなければ勧めない");
+  assert.strictEqual(Doit.needsBackup([t(3)], null, now), false, "書き出し前でも、課題が新しければ勧めない");
+  assert.strictEqual(Doit.needsBackup([t(3), t(7)], null, now), true, "書き出し前で、7日前の課題がある");
+  assert.strictEqual(Doit.needsBackup([t(10)], now - 6 * DAY, now), false, "6日前に書き出した");
+  assert.strictEqual(Doit.needsBackup([t(10)], now - 7 * DAY, now), true, "7日前に書き出した");
+  assert.strictEqual(Doit.needsBackup([t(10)], "壊れた値", now), true, "保存値が壊れていたら書き出し前と同じ");
+});
