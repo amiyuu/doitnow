@@ -182,6 +182,10 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-card .task-body { padding-bottom: 12px; }
 .other-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .other-head .link { margin: 0; flex: none; }
+.other-actions { display: flex; gap: 14px; flex: none; }
+.tasks.compact .task-head { padding-top: 9px; padding-bottom: 9px; font-size: .95rem; }
+.tasks.compact .task-time { font-size: .8rem; }
+#listText { width: 100%; margin: 6px 0 10px; }
 .edit-box { margin-top: 8px; padding: 2px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .edit-actions { display: flex; gap: 8px; }
 .edit-actions .btn-save { flex: 2; }
@@ -304,9 +308,13 @@ input, textarea, select { font-size: 16px !important; }
     <div id="nextBox"></div>
     <div class="other-head" id="otherHead">
       <h2 class="sec">ほかの課題（<span id="otherCount">0</span>件）<small>優先度順</small></h2>
-      <button type="button" class="link" id="otherToggle">表示する</button>
+      <span class="other-actions">
+        <button type="button" class="link" id="copyList">一覧をコピー</button>
+        <button type="button" class="link" id="otherToggle">表示する</button>
+      </span>
     </div>
-    <ul class="tasks" id="list" hidden></ul>
+    <ul class="tasks compact" id="list" hidden></ul>
+    <textarea id="listText" rows="4" readonly hidden></textarea>
     <h2 class="sec">取り組み中<small>タップして完了</small></h2>
     <ul class="tasks" id="doing"></ul>
     <div class="other-head" id="doneHead" hidden>
@@ -768,7 +776,6 @@ function dueLabel(ms) {
   return "締切 " + (b.getMonth() + 1) + "/" + b.getDate();
 }
 const weightName = { 1: "軽い", 2: "普通", 3: "重い" };
-function rightLabel(t) { return t.deadline ? dueLabel(t.deadline) : waitLabel(t); }
 function metaLabel(t) {
   const parts = [];
   if (t.deadline) parts.push(dueLabel(t.deadline));
@@ -776,7 +783,8 @@ function metaLabel(t) {
   parts.push(waitLabel(t));
   return parts.join("　");
 }
-let showOthers = false;
+// 「ほかの課題」を開いた・たたんだ状態は覚えておく（最初はたたむ）
+let showOthers = (() => { try { return localStorage.getItem(K("showOthers")) === "1"; } catch (e) { return false; } })();
 let shownNextId = null;
 // 時間がたって「次はこれ」が変わったとき（取り掛かれる時刻が来た、日付が変わったなど）も、1分ごとに確かめて切り替える。
 // 入力中の内容を消さないよう、変わったときだけ描き直す
@@ -786,7 +794,18 @@ setInterval(() => {
   const next = Doit.pickNext(tasks, now);
   if ((next ? next.id : null) !== shownNextId) renderLists();
 }, 60000);
-$("otherToggle").addEventListener("click", () => { showOthers = !showOthers; renderLists(); });
+$("otherToggle").addEventListener("click", () => {
+  showOthers = !showOthers;
+  try { localStorage.setItem(K("showOthers"), showOthers ? "1" : "0"); } catch (e) {}
+  renderLists();
+});
+// 残っている課題（「次はこれ」を含む、優先度順）をメモに貼れる形でコピー
+$("copyList").addEventListener("click", async () => {
+  const text = Doit.listText(Doit.waitingSorted(tasks));
+  $("listText").value = text;
+  try { await navigator.clipboard.writeText(text); $("listText").hidden = true; showToast("一覧をコピーしました"); }
+  catch (e) { $("listText").hidden = false; $("listText").select(); showToast("下の文字を全部コピーしてください"); }
+});
 
 function renderLists() {
   const waiting = Doit.waitingSorted(tasks);
@@ -931,7 +950,8 @@ function waitingCard(t, isNext) {
   // 保存された記録のリンクも、表示・オープンの前にもう一度確かめる（http/https 以外は無いものとして扱う）
   if (t.link && !Doit.isValidLink(t.link)) t = { ...t, link: null };
   // 「次はこれ」は最初から開いた状態で大きく表示（締め切り・一手・リンクが見える）
-  const li = isNext ? el("div", "next-card") : cardHead(t, rightLabel(t));
+  // ほかの課題は1行に課題名と締め切りだけ（見渡しやすく、控えめに）
+  const li = isNext ? el("div", "next-card") : cardHead(t, t.deadline ? dueLabel(t.deadline) : "");
   if (isNext) {
     li.append(el("div", "next-title", t.title));
     if (t.deadline) li.append(el("div", "next-due", dueLabel(t.deadline)));
@@ -1059,7 +1079,7 @@ const adviceFor = {
   "スマホ・動画": "一手をやる間だけ、スマホを別の部屋に置いてみよう。",
   "疲れていた": "疲れている日は、一手をさらに小さく。取り掛かる時間帯を元気な時間に変えるのも手です。",
   "完璧にやりたい": "最初は60点の下書きでOK。一手は「雑に書く」でも大丈夫です。",
-  "時間がなかった": "「今はできない」で取り掛かれる時刻を決めて登録しておこう。"
+  "時間がなかった": "時間がない日は、2分でできる一手だけにしよう。今日は無理なら、放り込むときに「いつから取り掛かれる？」で時刻を決めておくと、その時刻に「次はこれ」に出ます。"
 };
 const dayKey = Doit.dayKey;
 
