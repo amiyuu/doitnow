@@ -135,3 +135,10 @@ test("needsBackup: AC-11d 7日たったら書き出しを勧める", () => {
   assert.strictEqual(Doit.needsBackup([t(10)], now - 7 * DAY, now), true, "7日前に書き出した");
   assert.strictEqual(Doit.needsBackup([t(10)], "壊れた値", now), true, "保存値が壊れていたら書き出し前と同じ");
 });
+
+test("listText: AC-16c 1行1件「・課題名（締切 月/日）」", () => {
+  const d = new Date(2026, 11, 18, 23, 59).getTime();
+  const text = Doit.listText([{ title: "英語レポート", deadline: d }, { title: "統計", deadline: null }, { title: "フォーム" }]);
+  assert.strictEqual(text, "・英語レポート（締切 12/18）\n・統計\n・フォーム");
+  assert.strictEqual(Doit.listText([]), "");
+});
