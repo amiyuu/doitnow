@@ -163,7 +163,16 @@
     return tasks.some(t => Number.isFinite(t.yaranakyaAt) && now - t.yaranakyaAt >= BACKUP_EVERY);
   }
 
-  const Doit = { needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  // 残っている課題をメモに貼れる形にする：1行1件「・課題名（締切 月/日）」
+  function listText(tasks) {
+    return (tasks || []).map(t => {
+      if (!Number.isFinite(t.deadline)) return "・" + t.title;
+      const d = new Date(t.deadline);
+      return "・" + t.title + "（締切 " + (d.getMonth() + 1) + "/" + d.getDate() + "）";
+    }).join("\n");
+  }
+
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
