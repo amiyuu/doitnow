@@ -18,3 +18,16 @@ test("Review Focus 3 課題名がなければ放り込まず、引数は消え�
   await expect(page).not.toHaveURL(/link=/);
   expect(await readTasks(page)).toEqual([]);
 });
+
+test("URLから放り込んだ課題は、表示の「取り消す」で消せる", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/?add=" + encodeURIComponent("知らない課題") + "&link=" + encodeURIComponent("https://example.com/x"));
+  const undo = page.locator("#toast button", { hasText: "取り消す" });
+  await expect(page.locator("#toast")).toContainText("放り込みました：知らない課題");
+  await undo.click();
+  await expect(page.locator("#toast")).toContainText("取り消しました");
+  expect(await readTasks(page)).toEqual([]);
+  await page.reload();
+  expect(await readTasks(page)).toEqual([]);
+});

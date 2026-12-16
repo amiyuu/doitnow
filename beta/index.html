@@ -212,6 +212,7 @@ li.task { border-bottom: 1px dashed var(--line); }
   text-align: center; font-weight: 700; font-size: .92rem;
 }
 #toast:empty { display: none; }
+#toast .toast-action { margin-left: 12px; background: none; border: 1px solid var(--paper); color: var(--paper); border-radius: 8px; padding: 4px 10px; font: inherit; }
 
 /* 集計 */
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 14px; }
@@ -446,9 +447,16 @@ function since(from, to) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function showToast(msg) {
+// action を渡すと、表示の中にボタン（例：取り消す）を出し、少し長めに表示する
+function showToast(msg, action) {
   const t = $("toast"); t.textContent = msg;
-  clearTimeout(showToast.timer); showToast.timer = setTimeout(() => t.textContent = "", 3000);
+  if (action) {
+    const b = el("button", "toast-action", action.label);
+    b.type = "button";
+    b.addEventListener("click", () => { clearTimeout(showToast.timer); t.textContent = ""; action.onClick(); });
+    t.append(b);
+  }
+  clearTimeout(showToast.timer); showToast.timer = setTimeout(() => t.textContent = "", action ? 8000 : 3000);
 }
 const startOf = Doit.startOf;
 const newId = () => "t" + Date.now() + Math.random().toString(36).slice(2, 6);
@@ -1236,9 +1244,14 @@ async function takeAddParams() {
   history.replaceState(null, "", location.pathname);
   if (!got) return;
   try {
-    await store.save(Doit.makeTask({ title: got.title, link: got.link, now: Date.now() }));
+    const task = Doit.makeTask({ title: got.title, link: got.link, now: Date.now() });
+    await store.save(task);
     unhideRoutine(baseName(got.title));
-    showToast("放り込みました：" + got.title);
+    // 知らないリンクから放り込まれたときのために、その場で取り消せるようにする
+    showToast("放り込みました：" + got.title, { label: "取り消す", onClick: async () => {
+      try { await store.remove(task.id); showToast("取り消しました"); render(); }
+      catch (e) { showToast("取り消せませんでした"); }
+    } });
   } catch (e) { showToast("保存できませんでした"); }
 }
 store.init().then(takeAddParams).then(render).then(checkPending);
