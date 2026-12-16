@@ -3,3 +3,8 @@ test-results/
 playwright-report/
 .DS_Store
 .superpowers/
+# 手元の資料（名前などが入るので公開しない）
+*.xlsx
+*.pdf
+*.docx
+poster/
