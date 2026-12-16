@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="すぐ始める">
+<meta name="theme-color" content="#EEF1F4">
 <title>すぐ始める記録</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -117,6 +121,11 @@ input::-webkit-date-and-time-value { text-align: left; }
   font-family: "Zen Maru Gothic", sans-serif; font-size: 1rem; font-weight: 700;
 }
 .btn-now:disabled, .btn-later:disabled { opacity: .4; cursor: not-allowed; }
+.more summary { cursor: pointer; font-weight: 700; font-size: .92rem; padding: 12px 0 4px; list-style: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more summary::before { content: "＋ "; }
+.more[open] summary::before { content: "－ "; }
+textarea { width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; resize: vertical; }
 .panel { margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 16px; }
 .choices { display: flex; gap: 8px; }
 .choices button {
@@ -162,9 +171,21 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-card { background: var(--card); border: 2px solid var(--marker); border-radius: 16px; padding: 14px 14px 2px; }
 .next-title { font-family: "Zen Maru Gothic", sans-serif; font-size: 1.25rem; font-weight: 700; line-height: 1.4; }
 .next-meta { color: var(--muted); font-size: .82rem; }
+.next-due { display: inline-block; margin: 4px 0 2px; padding: 1px 10px; border-radius: 999px; background: var(--marker); color: var(--ink); font-size: .82rem; font-weight: 700; }
+.backup .btn-save { margin-top: 8px; }
+.nudge { background: var(--card); border: 1px dashed var(--muted); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; }
+.nudge p { margin: 0 0 8px; font-size: .9rem; }
+.confirm-actions { display: flex; gap: 10px; margin-top: 12px; }
+.confirm-actions .go { flex: 1; margin-top: 0; }
+.next-link { display: block; word-break: break-all; color: var(--ink); font-weight: 700; }
+.go-sub { background: var(--card); color: var(--ink); border: 1px solid var(--ink); }
 .next-card .task-body { padding-bottom: 12px; }
 .other-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .other-head .link { margin: 0; flex: none; }
+.other-actions { display: flex; gap: 14px; flex: none; }
+.tasks.compact .task-head { padding-top: 9px; padding-bottom: 9px; font-size: .95rem; }
+.tasks.compact .task-time { font-size: .8rem; }
+#listText { width: 100%; margin: 6px 0 10px; }
 .edit-box { margin-top: 8px; padding: 2px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .edit-actions { display: flex; gap: 8px; }
 .edit-actions .btn-save { flex: 2; }
@@ -191,6 +212,7 @@ li.task { border-bottom: 1px dashed var(--line); }
   text-align: center; font-weight: 700; font-size: .92rem;
 }
 #toast:empty { display: none; }
+#toast .toast-action { margin-left: 12px; background: none; border: 1px solid var(--paper); color: var(--paper); border-radius: 8px; padding: 4px 10px; font: inherit; }
 
 /* 集計 */
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 14px; }
@@ -211,6 +233,13 @@ li.task { border-bottom: 1px dashed var(--line); }
 .rank li:last-child { border-bottom: 0; }
 .rank b { white-space: nowrap; }
 .advice { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--marker); background: var(--paper); border-radius: 6px; font-size: .9rem; }
+
+/* スマホで心地よく：二度押しで拡大しない・押した瞬間に反応・入力欄で拡大しない */
+button, summary, a, input, textarea, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button { transition: transform 60ms ease, opacity 60ms ease; }
+button:active:not(:disabled) { transform: scale(.97); opacity: .85; }
+input, textarea, select { font-size: 16px !important; }
+.pick-list { overscroll-behavior: contain; }
 </style>
 </head>
 <body>
@@ -219,38 +248,37 @@ li.task { border-bottom: 1px dashed var(--line); }
   <p class="sub">2分でできる最初の一手だけ、やってみる。</p>
 
   <nav class="tabs" role="tablist">
-    <button type="button" role="tab" data-tab="start" aria-selected="true">着手</button>
-    <button type="button" role="tab" data-tab="list" aria-selected="false">一覧<span class="badge" id="listBadge" hidden></span></button>
+    <button type="button" role="tab" data-tab="start" aria-selected="true">放り込む</button>
+    <button type="button" role="tab" data-tab="list" aria-selected="false">次はこれ<span class="badge" id="listBadge" hidden></span></button>
     <button type="button" role="tab" data-tab="stats" aria-selected="false">集計</button>
   </nav>
 
   <!-- ===== 着手タブ ===== -->
   <section id="tab-start">
-    <label for="title" style="margin-top:14px">課題名</label>
+    <label for="title" style="margin-top:14px">やらなきゃいけないこと</label>
     <div class="title-row">
-      <input type="text" id="title" placeholder="例：英語のレポート" autocomplete="off">
+      <input type="text" id="title" placeholder="例：英語のレポート" autocomplete="off" enterkeyhint="done">
       <button type="button" class="pick-btn" id="pickTitle" hidden>候補から選ぶ</button>
     </div>
-    <label for="firstStep">最初の一手<span class="hint">選ぶか、自分で書く</span></label>
+    <button type="button" class="btn-now" id="btnDrop" disabled>放り込む<small>あとで「次はこれ」から一手だけ</small></button>
+    <button type="button" class="btn-later" id="btnNowStart" disabled>今やる<small>一手を始めたらタップ</small></button>
+    <button type="button" class="link" id="bulkOpen" aria-expanded="false">メモからまとめて貼り付け</button>
+    <div class="panel" id="bulkBox" hidden>
+      <label for="bulkText">1行に1つずつ<span class="hint">メモの箇条書きをそのまま貼れます</span></label>
+      <textarea id="bulkText" rows="5" placeholder="英語のレポート&#10;統計の課題&#10;奨学金のフォーム"></textarea>
+      <button type="button" class="btn-save" id="bulkDrop" disabled>まとめて放り込む</button>
+    </div>
+    <details class="panel more" id="more">
+      <summary>一手・リンク・締め切りも書く<span class="hint">任意</span></summary>
+      <label for="firstStep">最初の一手<span class="hint">選ぶか、自分で書く</span></label>
     <div class="chips sugg" id="stepSugg"></div>
     <div class="title-row" style="margin-top:8px">
       <input type="text" id="firstStep" placeholder="自分で書く（例：Wordを開く）" autocomplete="off">
       <button type="button" class="pick-btn" id="addTemplate" disabled>テンプレに追加</button>
     </div>
     <button type="button" class="link" id="stepEdit">テンプレを編集</button>
-    <label>嫌さ<span class="hint">任意・今の気持ち</span></label>
-    <div class="choices" id="iyasaIn">
-      <button type="button" data-v="1">1</button>
-      <button type="button" data-v="2">2</button>
-      <button type="button" data-v="3">3</button>
-      <button type="button" data-v="4">4</button>
-      <button type="button" data-v="5">5</button>
-    </div>
-    <div class="scale-ends"><span>平気</span><span>かなり嫌</span></div>
-
-    <button type="button" class="btn-now" id="btnNow" disabled>今すぐ着手する<small>一手を始めたらタップ</small></button>
-    <button type="button" class="btn-later" id="btnLater" disabled aria-expanded="false">今はできない（やらなきゃ）<small>取り掛かれる時刻を決めて登録</small></button>
-    <div class="panel" id="laterPanel" hidden>
+      <label for="link">作業する場所のリンク<span class="hint">任意・Classroomの課題ページなど</span></label>
+      <input type="url" id="link" placeholder="https://" autocomplete="off" inputmode="url">
       <label>いつから取り掛かれる？</label>
       <div class="choices" id="startable">
         <button type="button" data-v="0" aria-pressed="true">今から</button>
@@ -273,8 +301,7 @@ li.task { border-bottom: 1px dashed var(--line); }
         <button type="button" data-v="2">普通</button>
         <button type="button" data-v="3">重い</button>
       </div>
-      <button type="button" class="btn-save" id="btnLaterSave">やらなきゃに登録</button>
-    </div>
+    </details>
   </section>
 
   <!-- ===== 一覧タブ ===== -->
@@ -282,9 +309,13 @@ li.task { border-bottom: 1px dashed var(--line); }
     <div id="nextBox"></div>
     <div class="other-head" id="otherHead">
       <h2 class="sec">ほかの課題（<span id="otherCount">0</span>件）<small>優先度順</small></h2>
-      <button type="button" class="link" id="otherToggle">表示する</button>
+      <span class="other-actions">
+        <button type="button" class="link" id="copyList">一覧をコピー</button>
+        <button type="button" class="link" id="otherToggle">表示する</button>
+      </span>
     </div>
-    <ul class="tasks" id="list" hidden></ul>
+    <ul class="tasks compact" id="list" hidden></ul>
+    <textarea id="listText" rows="4" readonly hidden></textarea>
     <h2 class="sec">取り組み中<small>タップして完了</small></h2>
     <ul class="tasks" id="doing"></ul>
     <div class="other-head" id="doneHead" hidden>
@@ -297,13 +328,22 @@ li.task { border-bottom: 1px dashed var(--line); }
   <!-- ===== 集計タブ ===== -->
   <section id="tab-stats" hidden>
     <div id="stats"></div>
+    <section class="stat backup">
+      <h2>記録の書き出し・読み込み</h2>
+      <p class="note">Safari は、しばらく開かないと記録を消すことがあります。書き出した文字をメモなどに残しておくと、消えたときに貼り付けて戻せます。記録はこのスマホの外には送られません。</p>
+      <button type="button" class="btn-save" id="exportBtn">書き出し（コピー）</button>
+      <textarea id="exportText" rows="3" readonly hidden></textarea>
+      <label for="importText">読み込む記録を貼り付け</label>
+      <textarea id="importText" rows="3" placeholder="書き出した文字をここに貼り付け"></textarea>
+      <button type="button" class="btn-save" id="importBtn">貼り付けて読み込む</button>
+    </section>
   </section>
 </main>
 
 <!-- 着手した後に出るシート -->
 <div class="sheet" id="sheet" hidden role="dialog" aria-labelledby="sheetTitle">
   <div class="sheet-inner">
-    <h3 id="sheetTitle">着手できました！</h3>
+    <h3 id="sheetTitle">始められました！</h3>
     <p id="sheetText"></p>
     <div class="choices" id="iyasa">
       <button type="button" data-v="1">1</button>
@@ -319,6 +359,18 @@ li.task { border-bottom: 1px dashed var(--line); }
     </div>
   </div>
 </div>
+<!-- リンクを開いて戻ってきたときの「始めた？」 -->
+<div class="sheet" id="confirmSheet" hidden role="dialog" aria-labelledby="confirmTitle">
+  <div class="sheet-inner">
+    <h3 id="confirmTitle">始めた？</h3>
+    <p id="confirmText"></p>
+    <div class="confirm-actions">
+      <button type="button" class="go" id="confirmYes">始めた</button>
+      <button type="button" class="go go-sub" id="confirmNo">まだ</button>
+    </div>
+  </div>
+</div>
+
 <!-- 課題名を候補から選ぶモーダル -->
 <div class="modal-back" id="titleModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titleModalHead">
@@ -335,12 +387,15 @@ li.task { border-bottom: 1px dashed var(--line); }
   </div>
 </div>
 <div id="toast" role="status"></div>
+<script src="logic.js"></script>
 
 <script>
 /* =========================================================
    ① データの保存（ここは触らなくてOK）
    claude.ai上ではアカウントに保存。使えない時はこの端末に保存。
    ========================================================= */
+// 確認用ページ（/beta/）では保存の名前を分ける
+const K = name => Doit.storageKey(name, location.pathname);
 const store = {
   db: null, uid: null,
   async init() {
@@ -353,8 +408,8 @@ const store = {
     } catch (e) { /* 端末保存に切り替え */ }
   },
   col() { return this.db.collection("data/users/" + this.uid + "/tasks"); },
-  localAll() { try { return JSON.parse(localStorage.getItem("tasks") || "[]"); } catch (e) { return []; } },
-  localSet(list) { try { localStorage.setItem("tasks", JSON.stringify(list)); } catch (e) {} },
+  localAll() { try { return JSON.parse(localStorage.getItem(K("tasks")) || "[]"); } catch (e) { return []; } },
+  localSet(list) { try { localStorage.setItem(K("tasks"), JSON.stringify(list)); } catch (e) {} },
   async all() {
     if (this.db) { const s = await this.col().get(); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
     return this.localAll();
@@ -392,11 +447,18 @@ function since(from, to) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function showToast(msg) {
+// action を渡すと、表示の中にボタン（例：取り消す）を出し、少し長めに表示する
+function showToast(msg, action) {
   const t = $("toast"); t.textContent = msg;
-  clearTimeout(showToast.timer); showToast.timer = setTimeout(() => t.textContent = "", 3000);
+  if (action) {
+    const b = el("button", "toast-action", action.label);
+    b.type = "button";
+    b.addEventListener("click", () => { clearTimeout(showToast.timer); t.textContent = ""; action.onClick(); });
+    t.append(b);
+  }
+  clearTimeout(showToast.timer); showToast.timer = setTimeout(() => t.textContent = "", action ? 8000 : 3000);
 }
-const startOf = t => t.startableAt || t.yaranakyaAt;
+const startOf = Doit.startOf;
 const newId = () => "t" + Date.now() + Math.random().toString(36).slice(2, 6);
 
 /* =========================================================
@@ -419,7 +481,7 @@ function showTab(name) {
 let sheetTask = null, sheetUndo = null;
 function openSheet(task, undo) {
   sheetTask = task; sheetUndo = undo;
-  $("sheetText").textContent = "「" + task.title + "」　着手する前、どれくらい嫌でしたか？（任意）";
+  $("sheetText").textContent = "「" + task.title + "」　始める前、どれくらい嫌でしたか？（任意）";
   document.querySelectorAll("#iyasa button").forEach(b => b.setAttribute("aria-pressed", false));
   $("sheet").hidden = false;
 }
@@ -445,63 +507,27 @@ $("sheetUndo").addEventListener("click", async () => {
    ⑤ 着手タブ
    ========================================================= */
 // 「いつもの一手」：過去の課題から、課題名ごとに最新の一手をカードにする
-function hiddenSet() { try { return new Set(JSON.parse(localStorage.getItem("hiddenRoutines") || "[]")); } catch (e) { return new Set(); } }
+function hiddenSet() { try { return new Set(JSON.parse(localStorage.getItem(K("hiddenRoutines")) || "[]")); } catch (e) { return new Set(); } }
 function hideRoutine(title) {
   const s = hiddenSet(); s.add(title);
-  try { localStorage.setItem("hiddenRoutines", JSON.stringify([...s])); } catch (e) {}
+  try { localStorage.setItem(K("hiddenRoutines"), JSON.stringify([...s])); } catch (e) {}
 }
 function unhideRoutine(title) {
   const s = hiddenSet(); s.delete(title);
-  try { localStorage.setItem("hiddenRoutines", JSON.stringify([...s])); } catch (e) {}
+  try { localStorage.setItem(K("hiddenRoutines"), JSON.stringify([...s])); } catch (e) {}
 }
-// 末尾の番号を取り除いた名前（「BMケース課題4」→「BMケース課題」）。同じ科目をまとめるため
-// 「7th」「第3回」のような書き方にも対応
-const NUM_END = /[\s_\-－#＃第]*([0-9０-９]+)(st|nd|rd|th|回)?$/i;
-const baseName = s => s.replace(NUM_END, "").trim() || s;
-const ordinal = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th"));
-function nextTitle(latest, n) {
-  const m = latest.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
-  if (!m) return latest + n;
-  const suffix = m[2] || "";
-  const num = /^(st|nd|rd|th)$/i.test(suffix) ? ordinal(n) : n + suffix;
-  return latest.slice(0, m.index) + num;
-}
-const numOf = s => {
-  const m = s.match(/([0-9０-９]+)(st|nd|rd|th|回)?$/i);
-  return m ? Number(m[1].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))) : 0;
-};
-function routines() {
-  const hidden = hiddenSet(), map = new Map();
-  [...tasks].sort((a, b) => (b.yaranakyaAt || 0) - (a.yaranakyaAt || 0)).forEach(t => {
-    if (!t.title) return;
-    const key = baseName(t.title);
-    if (hidden.has(key)) return;
-    const r = map.get(key);
-    if (!r) map.set(key, { title: key, latest: t.title, lastAt: t.yaranakyaAt || 0, firstStep: t.firstStep || null, count: 1, numbered: t.title !== key, maxNo: numOf(t.title) });
-    else {
-      r.count++;
-      r.numbered = r.numbered || t.title !== key;
-      r.maxNo = Math.max(r.maxNo, numOf(t.title));
-      if (!r.firstStep && t.firstStep) r.firstStep = t.firstStep;
-    }
-  });
-  const list = [...map.values()];
-  list.forEach(r => {
-    // 次の番号をつけた課題名（最新の書き方に合わせる）
-    if (r.numbered) r.next = nextTitle(r.latest, r.maxNo + 1);
-  });
-  return list;
-}
+const baseName = Doit.baseName;
+function routines() { return Doit.routines(tasks, hiddenSet()); }
 // 候補：課題名と一手を「別々に」使い回す（同じ科目でも一手は課題ごとに違うため）
 // 最初の一手のテンプレート（数が増えないので画面を圧迫しない）。ここに足せば選択肢が増える
 const DEFAULT_TEMPLATES = ["ファイルを開く", "タイトルだけ書く", "1つだけ書き出す", "5分だけ集中", "前回の振り返りをする", "資料を1ページ読む"];
 const MAX_TEMPLATES = 10;  // 増えすぎて画面を圧迫しないよう上限をつける
 let editTemplates = false;
 function loadTemplates() {
-  try { const v = JSON.parse(localStorage.getItem("stepTemplates")); if (Array.isArray(v)) return v; } catch (e) {}
+  try { const v = JSON.parse(localStorage.getItem(K("stepTemplates"))); if (Array.isArray(v)) return v; } catch (e) {}
   return [...DEFAULT_TEMPLATES];
 }
-function saveTemplates() { try { localStorage.setItem("stepTemplates", JSON.stringify(stepTemplates)); } catch (e) {} }
+function saveTemplates() { try { localStorage.setItem(K("stepTemplates"), JSON.stringify(stepTemplates)); } catch (e) {} }
 let stepTemplates = loadTemplates();
 
 function renderRoutines() {
@@ -557,9 +583,9 @@ function renderTitleList() {
     pick.append(el("span", null, label), el("small", null, r.lastAt ? "最後 " + clock(r.lastAt) : ""));
     pick.addEventListener("click", () => {
       $("title").value = label;
+      fillPrevious();
       checkReady();
       closeTitleModal();
-      $("firstStep").focus();
     });
     const del = el("button", "del", "×");
     del.type = "button";
@@ -590,39 +616,52 @@ document.querySelectorAll("#titleModal .mode button").forEach(b => b.addEventLis
 }));
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("titleModal").hidden) closeTitleModal(); });
 $("title").addEventListener("input", () => renderRoutines());
+// 入力欄をタップしたら、キーボードに隠れないよう画面の真ん中へ
+document.addEventListener("focusin", e => {
+  if (e.target.matches("input, textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+});
+// 同じ課題名なら、前回のリンクと一手を空欄にだけ入れる（入れたら見えるように開く）
+function fillPrevious() {
+  const prev = Doit.previousFor(tasks, $("title").value.trim());
+  let filled = false;
+  if (prev.link && !$("link").value.trim()) { $("link").value = prev.link; filled = true; }
+  if (prev.firstStep && !$("firstStep").value.trim()) { $("firstStep").value = prev.firstStep; filled = true; }
+  if (filled) { $("more").open = true; renderRoutines(); }
+}
+$("title").addEventListener("change", fillPrevious);
 $("firstStep").addEventListener("input", () => renderRoutines());
 
 // 今すぐ着手（カードのタップ、または新しい課題）
-async function startNow(title, firstStep) {
+async function startNow(title, firstStep, link) {
   const now = Date.now();
-  const iyasa = form.iyasa ? Number(form.iyasa) : null;
-  const task = { id: newId(), title, firstStep: firstStep || null, yaranakyaAt: now, startableAt: now, chakushuAt: now, nowStart: true, iyasa };
+  const task = { ...Doit.makeTask({ title, firstStep, link, now }), chakushuAt: now, nowStart: true };
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    if (iyasa) showToast(iyasa >= 4 ? "嫌さ" + iyasa + "でも踏み出せました！" : "着手できました！ その調子です");
-    else openSheet(task, () => store.remove(task.id));
+    openSheet(task, () => store.remove(task.id));
     render();
-  } catch (e) { showToast("保存できませんでした。もう一度押してください"); }
+    return true;
+  } catch (e) { showToast("保存できませんでした。もう一度押してください"); return false; }
 }
 
 // 新しい課題の入力
 const form = { startIn: 0 };
 function checkReady() {
   const ok = !!$("title").value.trim();
-  $("btnNow").disabled = !ok;
-  $("btnLater").disabled = !ok;
-  $("btnLaterSave").disabled = !(ok && (form.startIn !== "custom" || $("startTime").value) && (form.due !== "date" || $("dueDate").value));
+  $("btnNowStart").disabled = !ok;
+  $("btnDrop").disabled = !(ok && (form.startIn !== "custom" || $("startTime").value) && (form.due !== "date" || $("dueDate").value));
 }
 $("title").addEventListener("input", checkReady);
-$("btnNow").addEventListener("click", async () => {
-  await startNow($("title").value.trim(), $("firstStep").value.trim());
-  resetForm();
-});
-$("btnLater").addEventListener("click", () => {
-  const open = $("laterPanel").hidden;
-  $("laterPanel").hidden = !open;
-  $("btnLater").setAttribute("aria-expanded", open);
+// リンク欄は空か、http:// / https:// で始まるものだけ
+function linkValue() {
+  const v = $("link").value.trim();
+  if (v && !Doit.isValidLink(v)) { showToast("リンクは http:// か https:// で始まるものだけです"); return undefined; }
+  return v || null;
+}
+$("btnNowStart").addEventListener("click", async () => {
+  const link = linkValue();
+  if (link === undefined) return;
+  if (await startNow($("title").value.trim(), $("firstStep").value.trim(), link)) resetForm();
 });
 document.querySelectorAll("#startable button").forEach(b => b.addEventListener("click", () => {
   form.startIn = b.dataset.v === "custom" ? "custom" : Number(b.dataset.v);
@@ -667,20 +706,47 @@ function calcDue(now) {
   }
   return null;
 }
-$("btnLaterSave").addEventListener("click", async () => {
+$("btnDrop").addEventListener("click", async () => {
+  const link = linkValue();
+  if (link === undefined) return;
   const now = Date.now();
   const title = $("title").value.trim();
-  const task = { id: newId(), title, firstStep: $("firstStep").value.trim() || null, yaranakyaAt: now, startableAt: calcStartable(now), chakushuAt: null, iyasa: null,
-    deadline: calcDue(now), weight: form.weight ? Number(form.weight) : null };
-  if (form.iyasa) task.iyasa = Number(form.iyasa);
-  $("btnLaterSave").disabled = true;
+  const task = Doit.makeTask({ title, firstStep: $("firstStep").value.trim(), link, now,
+    startableAt: calcStartable(now), deadline: calcDue(now), weight: form.weight ? Number(form.weight) : null });
+  $("btnDrop").disabled = true;
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    showToast(task.startableAt > now + 60000 ? clock(task.startableAt) + "から取り掛かる予定で登録しました" : "登録しました。一覧から着手できます");
+    showToast(task.startableAt > now + 60000 ? "放り込みました（" + clock(task.startableAt) + "から）" : "放り込みました：" + title);
     resetForm();
     render();
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); checkReady(); }
+});
+// メモからまとめて放り込む
+$("bulkOpen").addEventListener("click", () => {
+  const open = $("bulkBox").hidden;
+  $("bulkBox").hidden = !open;
+  $("bulkOpen").setAttribute("aria-expanded", open);
+  if (open) $("bulkText").focus();
+});
+function updateBulk() {
+  const n = Doit.parseBulk($("bulkText").value).length;
+  $("bulkDrop").textContent = n ? "まとめて放り込む（" + n + "件）" : "まとめて放り込む";
+  $("bulkDrop").disabled = !n;
+}
+$("bulkText").addEventListener("input", updateBulk);
+$("bulkDrop").addEventListener("click", async () => {
+  const titles = Doit.parseBulk($("bulkText").value);
+  if (!titles.length) return;
+  $("bulkDrop").disabled = true;
+  const now = Date.now();
+  try {
+    for (const title of titles) { await store.save(Doit.makeTask({ title, now })); unhideRoutine(baseName(title)); }
+    showToast(titles.length + "件を放り込みました");
+    $("bulkText").value = ""; $("bulkBox").hidden = true; $("bulkOpen").setAttribute("aria-expanded", false);
+  } catch (e) { showToast("保存できませんでした。もう一度押してください"); }
+  updateBulk();
+  render();
 });
 function resetForm() {
   $("title").value = ""; $("firstStep").value = ""; $("startTime").value = "";
@@ -689,10 +755,9 @@ function resetForm() {
   $("startTime").hidden = true;
   form.due = null; form.weight = null;
   $("dueDate").value = ""; $("dueDate").hidden = true;
-  form.iyasa = null;
-  document.querySelectorAll("#due button, #weight button, #iyasaIn button").forEach(b => b.setAttribute("aria-pressed", false));
-  $("laterPanel").hidden = true;
-  $("btnLater").setAttribute("aria-expanded", false);
+  $("link").value = "";
+  document.querySelectorAll("#due button, #weight button").forEach(b => b.setAttribute("aria-pressed", false));
+  $("more").open = false;
   checkReady();
   renderRoutines();
 }
@@ -709,14 +774,6 @@ function waitLabel(t) {
   if (s > Date.now()) return clock(s) + "から";
   return (t.startableAt && t.startableAt !== t.yaranakyaAt ? "取り掛かれる時刻から" : "やらなきゃから") + since(s);
 }
-// 優先度：締め切りが近い順 → 同じなら軽い順（未選択は普通扱い）→ 取り掛かれる時刻の順
-const wOf = t => t.weight || 2;
-function byPriority(a, b) {
-  const da = a.deadline || Infinity, db = b.deadline || Infinity;
-  if (da !== db) return da - db;
-  if (wOf(a) !== wOf(b)) return wOf(a) - wOf(b);
-  return startOf(a) - startOf(b);
-}
 function dueLabel(ms) {
   const a = new Date(); a.setHours(0, 0, 0, 0);
   const b = new Date(ms); b.setHours(0, 0, 0, 0);
@@ -727,7 +784,6 @@ function dueLabel(ms) {
   return "締切 " + (b.getMonth() + 1) + "/" + b.getDate();
 }
 const weightName = { 1: "軽い", 2: "普通", 3: "重い" };
-function rightLabel(t) { return t.deadline ? dueLabel(t.deadline) : waitLabel(t); }
 function metaLabel(t) {
   const parts = [];
   if (t.deadline) parts.push(dueLabel(t.deadline));
@@ -735,35 +791,56 @@ function metaLabel(t) {
   parts.push(waitLabel(t));
   return parts.join("　");
 }
-let showOthers = false;
+// 「ほかの課題」を開いた・たたんだ状態は覚えておく（最初はたたむ）
+let showOthers = (() => { try { return localStorage.getItem(K("showOthers")) === "1"; } catch (e) { return false; } })();
 let shownNextId = null;
 // 時間がたって「次はこれ」が変わったとき（取り掛かれる時刻が来た、日付が変わったなど）も、1分ごとに確かめて切り替える。
 // 入力中の内容を消さないよう、変わったときだけ描き直す
 setInterval(() => {
   if (currentTab !== "list" || openId) return;
   const now = Date.now();
-  const waiting = tasks.filter(t => !t.chakushuAt).sort(byPriority);
-  const next = waiting.find(t => startOf(t) <= now) || waiting[0];
+  const next = Doit.pickNext(tasks, now);
   if ((next ? next.id : null) !== shownNextId) renderLists();
 }, 60000);
-$("otherToggle").addEventListener("click", () => { showOthers = !showOthers; renderLists(); });
+$("otherToggle").addEventListener("click", () => {
+  showOthers = !showOthers;
+  try { localStorage.setItem(K("showOthers"), showOthers ? "1" : "0"); } catch (e) {}
+  renderLists();
+});
+// 残っている課題（「次はこれ」を含む、優先度順）をメモに貼れる形でコピー
+$("copyList").addEventListener("click", async () => {
+  const text = Doit.listText(Doit.waitingSorted(tasks));
+  $("listText").value = text;
+  try { await navigator.clipboard.writeText(text); $("listText").hidden = true; showToast("一覧をコピーしました"); }
+  catch (e) { $("listText").hidden = false; $("listText").select(); showToast("下の文字を全部コピーしてください"); }
+});
 
 function renderLists() {
-  const waiting = tasks.filter(t => !t.chakushuAt).sort(byPriority);
+  const waiting = Doit.waitingSorted(tasks);
   const doing = tasks.filter(t => t.chakushuAt && !t.completedAt).sort((a, b) => b.chakushuAt - a.chakushuAt);
   $("listBadge").hidden = !waiting.length;
   $("listBadge").textContent = waiting.length;
   if (currentTab !== "list") return;
   // 「次はこれ」：今取り掛かれる課題のうち優先度が一番高いもの（なければ全体の1位）
   const now = Date.now();
-  const next = waiting.find(t => startOf(t) <= now) || waiting[0];
+  const next = Doit.pickNext(tasks, now);
   shownNextId = next ? next.id : null;
   const others = waiting.filter(t => t !== next);
   const nb = $("nextBox");
   nb.innerHTML = "";
+  if (Doit.needsBackup(tasks, localStorage.getItem(K("lastExportAt")), now)) {
+    const nudge = el("div", "nudge");
+    nudge.id = "backupNudge";
+    nudge.append(el("p", null, "しばらく書き出していません。記録が消えたときのために、書き出してメモなどに残しておきましょう。"));
+    const b = el("button", "btn-save", "書き出し（コピー）");
+    b.type = "button";
+    b.addEventListener("click", exportRecords);
+    nudge.append(b);
+    nb.append(nudge);
+  }
   nb.append(el("h2", "sec", "次はこれ"));
   if (next) nb.append(waitingCard(next, true));
-  else nb.append(el("p", "empty", "まだ着手していない課題はありません"));
+  else nb.append(el("p", "empty", "まだ始めていない課題はありません"));
   $("otherHead").hidden = !others.length;
   $("otherCount").textContent = others.length;
   $("otherToggle").textContent = showOthers ? "たたむ" : "表示する";
@@ -771,7 +848,7 @@ function renderLists() {
   ul.innerHTML = ""; ul2.innerHTML = "";
   ul.hidden = !showOthers || !others.length;
   others.forEach(t => ul.append(waitingCard(t)));
-  if (!doing.length) ul2.append(el("li", "empty", "着手した課題がここに出ます"));
+  if (!doing.length) ul2.append(el("li", "empty", "始めた課題がここに出ます"));
   doing.forEach(t => ul2.append(doingCard(t)));
   // 完了した課題（嫌さを後から答えたり直したりできる）
   const doneList = tasks.filter(t => t.completedAt).sort((a, b) => b.completedAt - a.completedAt);
@@ -812,7 +889,8 @@ function editBlock(t) {
   box.hidden = true;
   const ti = el("input"); ti.type = "text"; ti.value = t.title;
   const si = el("input"); si.type = "text"; si.value = t.firstStep || ""; si.placeholder = "例：Wordを開いてタイトルを書く";
-  box.append(el("span", "q", "課題名"), ti, el("span", "q", "最初の一手"), si);
+  const li2 = el("input"); li2.type = "url"; li2.value = t.link || ""; li2.placeholder = "https://"; li2.inputMode = "url";
+  box.append(el("span", "q", "課題名"), ti, el("span", "q", "最初の一手"), si, el("span", "q", "作業する場所のリンク"), li2);
   // まだ着手していない課題は、締め切りと重さも直せる（優先度に使う）
   const ed = { due: t.deadline ? "date" : null, weight: t.weight ? String(t.weight) : null };
   const dateIn = el("input"); dateIn.type = "date"; dateIn.style.marginTop = "8px";
@@ -856,7 +934,9 @@ function editBlock(t) {
   save.addEventListener("click", async () => {
     const title = ti.value.trim();
     if (!title) { showToast("課題名を入れてください"); return; }
-    const changes = { title, firstStep: si.value.trim() || null };
+    const lv = li2.value.trim();
+    if (lv && !Doit.isValidLink(lv)) { showToast("リンクは http:// か https:// で始まるものだけです"); return; }
+    const changes = { title, firstStep: si.value.trim() || null, link: lv || null };
     if (!t.chakushuAt) { changes.deadline = dueValue(); changes.weight = ed.weight ? Number(ed.weight) : null; }
     try { await store.save({ ...t, ...changes }); openId = null; showToast("保存しました"); render(); }
     catch (e) { showToast("保存できませんでした"); }
@@ -873,21 +953,44 @@ function editBlock(t) {
 }
 
 // まだ着手していない課題
+const hostOf = u => { try { return new URL(u).hostname; } catch (e) { return u; } };
 function waitingCard(t, isNext) {
-  // 「次はこれ」は最初から開いた状態で大きく表示
-  const li = isNext ? el("div", "next-card") : cardHead(t, rightLabel(t));
-  if (isNext) li.append(el("div", "next-title", t.title), el("div", "next-meta", metaLabel(t)));
+  // 保存された記録のリンクも、表示・オープンの前にもう一度確かめる（http/https 以外は無いものとして扱う）
+  if (t.link && !Doit.isValidLink(t.link)) t = { ...t, link: null };
+  // 「次はこれ」は最初から開いた状態で大きく表示（締め切り・一手・リンクが見える）
+  // ほかの課題は1行に課題名と締め切りだけ（見渡しやすく、控えめに）
+  const li = isNext ? el("div", "next-card") : cardHead(t, t.deadline ? dueLabel(t.deadline) : "");
+  if (isNext) {
+    li.append(el("div", "next-title", t.title));
+    if (t.deadline) li.append(el("div", "next-due", dueLabel(t.deadline)));
+    li.append(el("div", "next-meta", waitLabel(t)));
+  }
   if (!isNext && openId !== t.id) return li;
   const body = el("div", "task-body");
   let stepInput = null;
   if (t.firstStep) {
-    body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
+    body.append(el("span", "q", "最初の一手"), el("div", "step-show next-step", t.firstStep));
   } else {
-    body.append(el("span", "q", "最初の一手（2分でできること）"));
+    // 一手が空なら、テンプレートから1タップで決める（「何するんだっけ」をここで解消）
+    body.append(el("span", "q", "最初の一手を選ぶ（2分でできること）"));
+    const pickRow = el("div", "chips step-pick");
+    stepTemplates.forEach(v => {
+      const b = el("button", null, v); b.type = "button";
+      b.addEventListener("click", async () => {
+        try { await store.save({ ...t, firstStep: v }); render(); }
+        catch (e) { showToast("保存できませんでした"); }
+      });
+      pickRow.append(b);
+    });
     stepInput = el("input");
     stepInput.type = "text";
-    stepInput.placeholder = "例：Wordを開いてタイトルを書く";
-    body.append(stepInput);
+    stepInput.placeholder = "自分で書く（例：Wordを開く）";
+    body.append(pickRow, stepInput);
+  }
+  if (t.link) {
+    const a = el("a", "next-link", hostOf(t.link));
+    a.href = t.link; a.target = "_blank"; a.rel = "noopener";
+    body.append(el("span", "q", "作業する場所"), a);
   }
   body.append(el("span", "q", "止まっていた理由（あれば）"));
   const chips = el("div", "chips");
@@ -904,25 +1007,46 @@ function waitingCard(t, isNext) {
   });
   body.append(chips);
 
-  const go = el("button", "go", "着手する");
-  go.append(el("small", null, "押したら、一手だけやろう"));
-  go.type = "button";
-  const [forgot, manual] = manualTime("押し忘れた（着手した日時を入力）");
-  go.addEventListener("click", async () => {
+  const [forgot, manual] = manualTime("押し忘れた（始めた日時を入力）");
+  async function start(btn) {
     const at = manual.value ? new Date(manual.value).getTime() : Date.now();
-    if (at < t.yaranakyaAt) { showToast("着手の時刻が「やらなきゃ」より前になっています"); return; }
+    if (at < t.yaranakyaAt) { showToast("始めた時刻が「やらなきゃ」より前になっています"); return; }
     const before = { ...t };
     const updated = { ...t, chakushuAt: at, chakushuManual: !!manual.value,
       firstStep: stepInput ? (stepInput.value.trim() || null) : (t.firstStep || null), reasons: [...picked] };
-    go.disabled = true;
+    btn.disabled = true;
     try {
       await store.save(updated);
       openId = null;
-      if (updated.iyasa) showToast(updated.iyasa >= 4 ? "嫌さ" + updated.iyasa + "でも踏み出せました！" : "着手できました！ その調子です");
+      if (updated.iyasa) showToast(updated.iyasa >= 4 ? "嫌さ" + updated.iyasa + "でも踏み出せました！" : "始められました！ その調子です");
       else openSheet(updated, () => store.save(before));
       render();
-    } catch (e) { showToast("保存できませんでした。もう一度押してください"); go.disabled = false; }
-  });
+    } catch (e) { showToast("保存できませんでした。もう一度押してください"); btn.disabled = false; }
+  }
+  if (t.link) {
+    const open = el("button", "go", "リンクを開いて始める");
+    open.append(el("small", null, "作業する場所がすぐ開きます"));
+    open.type = "button";
+    if (isNext) open.id = "btnOpenLink";
+    // リンクを開いた時刻は「見返した時刻」。着手は、戻ってきたときの「始めた？」で確定する
+    open.addEventListener("click", async () => {
+      const now = Date.now();
+      const updated = { ...t, lookedAt: now, reasons: [...picked],
+        firstStep: stepInput ? (stepInput.value.trim() || null) : (t.firstStep || null) };
+      window.open(t.link, "_blank", "noopener");
+      try {
+        await store.save(updated);
+        localStorage.setItem(K("pendingStart"), JSON.stringify({ id: t.id, at: now }));
+      } catch (e) { showToast("保存できませんでした"); }
+      render();
+    });
+    body.append(open);
+  }
+  const go = el("button", t.link ? "go go-sub" : "go", "一手を始める");
+  if (!t.link) go.append(el("small", null, "押したら、一手だけやろう"));
+  go.type = "button";
+  if (isNext) go.id = "btnStepStart";
+  go.addEventListener("click", () => start(go));
   body.append(go, forgot, manual, editBlock(t));
   li.append(body);
   return li;
@@ -930,7 +1054,7 @@ function waitingCard(t, isNext) {
 
 // 取り組み中の課題
 function doingCard(t) {
-  const li = cardHead(t, "着手から" + since(t.chakushuAt));
+  const li = cardHead(t, "始めてから" + since(t.chakushuAt));
   if (openId !== t.id) return li;
   const body = el("div", "task-body");
   if (t.firstStep) body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
@@ -940,12 +1064,12 @@ function doingCard(t) {
   const [forgot, manual] = manualTime("押し忘れた（完了した日時を入力）");
   done.addEventListener("click", async () => {
     const at = manual.value ? new Date(manual.value).getTime() : Date.now();
-    if (at < t.chakushuAt) { showToast("完了の時刻が着手より前になっています"); return; }
+    if (at < t.chakushuAt) { showToast("完了の時刻が始めた時刻より前になっています"); return; }
     done.disabled = true;
     try {
       await store.save({ ...t, completedAt: at, completedManual: !!manual.value });
       openId = null;
-      showToast(t.firstStep ? "完了！ 一手から最後まで行けました" : "完了！ 着手から" + since(t.chakushuAt, at));
+      showToast(t.firstStep ? "完了！ 一手から最後まで行けました" : "完了！ 始めてから" + since(t.chakushuAt, at));
       render();
     } catch (e) { showToast("保存できませんでした。もう一度押してください"); done.disabled = false; }
   });
@@ -963,29 +1087,24 @@ const adviceFor = {
   "スマホ・動画": "一手をやる間だけ、スマホを別の部屋に置いてみよう。",
   "疲れていた": "疲れている日は、一手をさらに小さく。取り掛かる時間帯を元気な時間に変えるのも手です。",
   "完璧にやりたい": "最初は60点の下書きでOK。一手は「雑に書く」でも大丈夫です。",
-  "時間がなかった": "「今はできない」で取り掛かれる時刻を決めて登録しておこう。"
+  "時間がなかった": "時間がない日は、2分でできる一手だけにしよう。今日は無理なら、放り込むときに「いつから取り掛かれる？」で時刻を決めておくと、その時刻に「次はこれ」に出ます。"
 };
-function dayKey(ms) { const d = new Date(ms); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); }
+const dayKey = Doit.dayKey;
 
 function renderStats() {
   const box = $("stats");
   const started = tasks.filter(t => t.chakushuAt);
-  if (!started.length) { box.innerHTML = '<p class="empty" style="margin-top:14px">一手に着手すると、ここに記録が出ます。</p>'; return; }
+  if (!started.length) { box.innerHTML = '<p class="empty" style="margin-top:14px">一手を始めると、ここに記録が出ます。</p>'; return; }
+  const st = Doit.computeStats(tasks, Date.now());
   let h = "";
 
   // 1. この7日間の一歩目（いちばん大事な数字）
-  const weekAgo = Date.now() - 7 * 86400000;
-  const thisWeek = started.filter(t => t.chakushuAt >= weekAgo).length;
-  h += '<section class="stat"><h2>この7日間に踏み出した一歩目</h2><p class="big">' + thisWeek + '<small>回</small></p>' +
-       '<p class="note">これまでの合計：' + started.length + '回</p></section>';
+  h += '<section class="stat"><h2>この7日間に踏み出した一歩目</h2><p class="big">' + st.thisWeek + '<small>回</small></p>' +
+       '<p class="note">これまでの合計：' + st.total + '回</p></section>';
 
   // 2. 着手できた日（継続）
   const days = new Set(started.map(t => dayKey(t.chakushuAt)));
-  let streak = 0;
-  const d = new Date();
-  if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1);  // 今日まだなら昨日から数える
-  while (days.has(dayKey(d.getTime()))) { streak++; d.setDate(d.getDate() - 1); }
-  h += '<section class="stat"><h2>着手できた日</h2><p class="big">' + streak + '<small>日連続</small></p><div class="week">';
+  h += '<section class="stat"><h2>始められた日</h2><p class="big">' + st.streak + '<small>日連続</small></p><div class="week">';
   const names = ["日", "月", "火", "水", "木", "金", "土"];
   for (let i = 6; i >= 0; i--) {
     const x = new Date(); x.setDate(x.getDate() - i);
@@ -994,21 +1113,15 @@ function renderStats() {
   h += '</div></section>';
 
   // 3. 嫌でも踏み出せた／一手から完了まで行けた
-  const tough = started.filter(t => t.iyasa >= 4).length;
-  const withStep = started.filter(t => t.firstStep);
-  const finished = withStep.filter(t => t.completedAt).length;
   h += '<div class="pair">' +
-       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + tough + '<small>回</small></p><p class="note">嫌さ4以上で着手</p></section>' +
-       '<section class="stat"><h2>一手から完了まで</h2><p class="big">' + finished + '<small>回</small></p><p class="note">一手だけのつもりが最後まで</p></section>' +
+       '<section class="stat"><h2>嫌でも踏み出せた</h2><p class="big">' + st.tough + '<small>回</small></p><p class="note">嫌さ4以上で始めた</p></section>' +
+       '<section class="stat"><h2>一手から完了まで</h2><p class="big">' + st.finished + '<small>回</small></p><p class="note">一手だけのつもりが最後まで</p></section>' +
        '</div>';
 
   // 4. よく使う一手
-  const stepCount = {};
-  withStep.forEach(t => { stepCount[t.firstStep] = (stepCount[t.firstStep] || 0) + 1; });
-  const topSteps = Object.entries(stepCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
   h += '<section class="stat"><h2>よく使う一手</h2>';
-  if (!topSteps.length) h += '<p class="note">一手を書いて着手すると、ここに出ます。</p>';
-  else h += '<ul class="rank">' + topSteps.map(([s, c]) => '<li><span>' + esc(s) + '</span><b>' + c + '回</b></li>').join("") + '</ul>';
+  if (!st.topSteps.length) h += '<p class="note">一手を書いて始めると、ここに出ます。</p>';
+  else h += '<ul class="rank">' + st.topSteps.map(([s, c]) => '<li><span>' + esc(s) + '</span><b>' + c + '回</b></li>').join("") + '</ul>';
   h += '</section>';
 
   // 5. 次の一手のヒント
@@ -1034,15 +1147,13 @@ async function render() {
   renderLists();
   if (currentTab === "stats") renderStats();
 }
-// 嫌さ（最初の入力欄）
-toggleChoice("iyasaIn", "iyasa");
 
 // 完了した課題の表示
 let showDone = false;
 $("doneToggle").addEventListener("click", () => { showDone = !showDone; renderLists(); });
 function iyasaPicker(t) {
   const wrap = el("div", "iyasa-pick");
-  wrap.append(el("span", "q", t.iyasa ? "着手前の嫌さ（タップで直せます）" : "着手前の嫌さ（まだ答えていません）"));
+  wrap.append(el("span", "q", t.iyasa ? "始める前の嫌さ（タップで直せます）" : "始める前の嫌さ（まだ答えていません）"));
   const row = el("div", "choices");
   [1, 2, 3, 4, 5].forEach(v => {
     const b = el("button", null, String(v));
@@ -1062,13 +1173,88 @@ function doneCard(t) {
   if (openId !== t.id) return li;
   const body = el("div", "task-body");
   if (t.firstStep) body.append(el("span", "q", "最初の一手"), el("div", "step-show", t.firstStep));
-  body.append(el("p", "empty", "着手から完了まで：" + since(t.chakushuAt, t.completedAt)));
+  body.append(el("p", "empty", "始めてから完了まで：" + since(t.chakushuAt, t.completedAt)));
   body.append(iyasaPicker(t), editBlock(t));
   li.append(body);
   return li;
 }
 
-store.init().then(render);
+// 「始めた？」：リンクを開いた課題がまだ始まっていなければ聞く。何時間後に答えても、着手時刻はリンクを開いた時刻
+function readPending() { try { return JSON.parse(localStorage.getItem(K("pendingStart")) || "null"); } catch (e) { return null; } }
+function clearPending() { try { localStorage.removeItem(K("pendingStart")); } catch (e) {} $("confirmSheet").hidden = true; }
+async function checkPending() {
+  const p = readPending();
+  if (!p) return;
+  try { tasks = await store.all(); } catch (e) { return; }
+  const t = tasks.find(x => x.id === p.id);
+  if (!t || t.chakushuAt) { clearPending(); render(); return; }
+  $("confirmText").textContent = "「" + t.title + "」のリンクを " + clock(p.at) + " に開きました。そのまま始めましたか？";
+  $("confirmSheet").hidden = false;
+}
+$("confirmYes").addEventListener("click", async () => {
+  const p = readPending();
+  clearPending();
+  if (!p) return;
+  try {
+    const t = (await store.all()).find(x => x.id === p.id);
+    if (!t || t.chakushuAt) { render(); return; }
+    const updated = Doit.confirmStart(t, p.at);
+    await store.save(updated);
+    openSheet(updated, () => store.save(t));
+  } catch (e) { showToast("保存できませんでした"); }
+  render();
+});
+$("confirmNo").addEventListener("click", () => { clearPending(); showToast("「次はこれ」に残しておきます"); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkPending(); });
+
+// 記録の書き出し・読み込み
+async function exportRecords() {
+  const text = Doit.exportData({ tasks, stepTemplates, hiddenRoutines: [...hiddenSet()] });
+  $("exportText").value = text;
+  try { localStorage.setItem(K("lastExportAt"), String(Date.now())); } catch (e) {}
+  try { await navigator.clipboard.writeText(text); showToast("コピーしました。メモなどに貼り付けて残してください"); }
+  catch (e) {
+    if (currentTab !== "stats") showTab("stats");
+    $("exportText").hidden = false; $("exportText").select(); showToast("下の文字を全部コピーしてください");
+  }
+  if (currentTab === "list") renderLists();
+}
+$("exportBtn").addEventListener("click", exportRecords);
+$("importBtn").addEventListener("click", async () => {
+  let r;
+  // テンプレをまだ一度も変えていない（初期のまま）なら、読み込んだテンプレをそのまま使う
+  const customized = localStorage.getItem(K("stepTemplates")) !== null;
+  try { r = Doit.importData($("importText").value, { tasks, stepTemplates: customized ? stepTemplates : [], hiddenRoutines: [...hiddenSet()] }); }
+  catch (e) { showToast("読み込めませんでした。書き出した文字をそのまま貼り付けてください"); return; }
+  try {
+    const have = new Set(tasks.map(t => t.id));
+    for (const t of r.tasks) if (!have.has(t.id)) await store.save(t);
+    stepTemplates = r.stepTemplates; saveTemplates();
+    localStorage.setItem(K("hiddenRoutines"), JSON.stringify(r.hiddenRoutines));
+    $("importText").value = "";
+    showToast(r.added + "件読み込みました");
+  } catch (e) { showToast("読み込めませんでした"); }
+  render();
+});
+
+// URLの入口（?add=課題名&link=URL）。放り込んだら引数を消し、再読み込みで二重にしない
+async function takeAddParams() {
+  if (!/[?&](add|link)=/.test(location.search)) return;
+  const got = Doit.readAddParams(location.search);
+  history.replaceState(null, "", location.pathname);
+  if (!got) return;
+  try {
+    const task = Doit.makeTask({ title: got.title, link: got.link, now: Date.now() });
+    await store.save(task);
+    unhideRoutine(baseName(got.title));
+    // 知らないリンクから放り込まれたときのために、その場で取り消せるようにする
+    showToast("放り込みました：" + got.title, { label: "取り消す", onClick: async () => {
+      try { await store.remove(task.id); showToast("取り消しました"); render(); }
+      catch (e) { showToast("取り消せませんでした"); }
+    } });
+  } catch (e) { showToast("保存できませんでした"); }
+}
+store.init().then(takeAddParams).then(render).then(checkPending);
 </script>
 </body>
 </html>
