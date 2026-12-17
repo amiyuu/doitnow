@@ -117,6 +117,15 @@
     return { title, link: isValidLink(link) ? link.trim() : null };
   }
 
+  // URLの入口：?now=課題名&link=URL（ショートカットや Siri から「今やる」）
+  function readNowParams(search) {
+    const q = new URLSearchParams(search || "");
+    const title = (q.get("now") || "").trim();
+    if (!title) return null;
+    const link = q.get("link");
+    return { title, link: isValidLink(link) ? link.trim() : null };
+  }
+
   // 同じ課題名（番号違いを含む）の前回のリンクと一手：それぞれ空でない一番新しいもの
   function previousFor(tasks, title) {
     const key = baseName(title || "");
@@ -172,7 +181,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
