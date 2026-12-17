@@ -1239,9 +1239,16 @@ $("importBtn").addEventListener("click", async () => {
 
 // URLの入口（?add=課題名&link=URL）。放り込んだら引数を消し、再読み込みで二重にしない
 async function takeAddParams() {
-  if (!/[?&](add|link)=/.test(location.search)) return;
-  const got = Doit.readAddParams(location.search);
+  if (!/[?&](add|now|link)=/.test(location.search)) return;
+  const nowGot = Doit.readNowParams(location.search);
+  const got = nowGot ? null : Doit.readAddParams(location.search);
   history.replaceState(null, "", location.pathname);
+  // ?now= は「今やる」：着手を記録し、嫌さを聞くシートを出す（シートの「取り消す」で消せる）
+  if (nowGot) {
+    const prev = Doit.previousFor(tasks, nowGot.title);
+    await startNow(nowGot.title, prev.firstStep || "", nowGot.link || prev.link || null);
+    return;
+  }
   if (!got) return;
   try {
     const task = Doit.makeTask({ title: got.title, link: got.link, now: Date.now() });
