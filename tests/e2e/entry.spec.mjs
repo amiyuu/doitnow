@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { readTasks } from "./helpers.mjs";
+import { seed, readTasks } from "./helpers.mjs";
 
 test("AC-03a URLから放り込まれ、再読み込みで二重にならない", async ({ page }) => {
   await page.goto("/?add=" + encodeURIComponent("英語レポート") + "&link=" + encodeURIComponent("https://example.com"));
@@ -51,4 +51,48 @@ test("AC-03d URLの ?now= で、今やる（着手を記録）になり、取り
   await page.locator("#sheetUndo").click();
   await expect(page.locator("#toast")).toContainText("取り消しました");
   expect((await readTasks(page)).map(x => x.title)).toEqual(["統計の課題"]);
+});
+
+test("AC-03f 止める言葉だけなら登録せず、取り消しましたと出る", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/?add=" + encodeURIComponent("キャンセル"));
+  await expect(page.locator("#toast")).toContainText("取り消しました");
+  await expect(page).not.toHaveURL(/add=/);
+  await page.goto("/?now=" + encodeURIComponent("やめる。"));
+  await expect(page.locator("#toast")).toContainText("取り消しました");
+  await expect(page.locator("#sheet")).toBeHidden();
+  expect(await readTasks(page)).toEqual([]);
+});
+
+test("AC-03g 放り込んである同じ名前を ?now= で開くと、その課題を始めたことになる", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/?add=" + encodeURIComponent("統計の課題") + "&link=" + encodeURIComponent("https://example.com/s"));
+  await expect.poll(async () => (await readTasks(page)).length).toBe(1);
+  const [before] = await readTasks(page);
+  await page.goto("/?now=" + encodeURIComponent("統計の課題。"));
+  await expect(page.locator("#sheet")).toBeVisible();
+  const after = await readTasks(page);
+  expect(after.length).toBe(1);
+  expect(after[0].id).toBe(before.id);
+  expect(after[0].yaranakyaAt).toBe(before.yaranakyaAt);
+  expect(typeof after[0].chakushuAt).toBe("number");
+  expect(after[0].link).toBe("https://example.com/s");
+  // 取り消すと、消えずに「まだ始めていない」に戻る
+  await page.locator("#sheetUndo").click();
+  await expect(page.locator("#toast")).toContainText("取り消しました");
+  const undone = await readTasks(page);
+  expect(undone.length).toBe(1);
+  expect(undone[0].chakushuAt).toBeNull();
+});
+
+test("?now= で開いたとき、前に同じ名前で書いたリンクと一手を引き継ぐ", async ({ page }) => {
+  await seed(page, { tasks: [{ id: "old", title: "英語レポート", firstStep: "ファイルを開く", link: "https://example.com/e",
+    yaranakyaAt: 1, startableAt: 1, chakushuAt: 2, iyasa: null, deadline: null, weight: null, lookedAt: null }] });
+  await page.goto("/?now=" + encodeURIComponent("英語レポート"));
+  await expect(page.locator("#sheet")).toBeVisible();
+  const t = (await readTasks(page)).find(x => x.id !== "old");
+  expect(t.link).toBe("https://example.com/e");
+  expect(t.firstStep).toBe("ファイルを開く");
 });
