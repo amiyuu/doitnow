@@ -634,11 +634,15 @@ $("firstStep").addEventListener("input", () => renderRoutines());
 // 今すぐ着手（カードのタップ、または新しい課題）
 async function startNow(title, firstStep, link) {
   const now = Date.now();
-  const task = { ...Doit.makeTask({ title, firstStep, link, now }), chakushuAt: now, nowStart: true };
+  // 放り込んである同じ名前の課題があれば、新しく作らずにそれを始めたことにする（取り消すと元に戻る）
+  const same = Doit.findWaitingSame(tasks, title);
+  const task = same
+    ? { ...same, chakushuAt: now, firstStep: same.firstStep || firstStep || null, link: same.link || (Doit.isValidLink(link) ? link.trim() : null) }
+    : { ...Doit.makeTask({ title, firstStep, link, now }), chakushuAt: now, nowStart: true };
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    openSheet(task, () => store.remove(task.id));
+    openSheet(task, same ? () => store.save(same) : () => store.remove(task.id));
     render();
     return true;
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); return false; }
@@ -1243,6 +1247,11 @@ async function takeAddParams() {
   const nowGot = Doit.readNowParams(location.search);
   const got = nowGot ? null : Doit.readAddParams(location.search);
   history.replaceState(null, "", location.pathname);
+  // 止める言葉（キャンセル・やめる・なし）だけなら登録しない
+  const said = (nowGot || got || {}).title;
+  if (said && Doit.isCancelWord(said)) { showToast("取り消しました"); return; }
+  // 開いた直後は記録をまだ読み込んでいないので、同じ名前を探す前に読み込む
+  try { tasks = await store.all(); } catch (e) {}
   // ?now= は「今やる」：着手を記録し、嫌さを聞くシートを出す（シートの「取り消す」で消せる）
   if (nowGot) {
     const prev = Doit.previousFor(tasks, nowGot.title);

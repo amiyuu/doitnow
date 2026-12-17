@@ -83,3 +83,16 @@ test("AC-07a 候補を選ぶと前回のリンクと一手が入る", async ({ p
   await expect(page.locator("#link")).toHaveValue("https://a.example");
   await expect(page.locator("#firstStep")).toHaveValue("ファイルを開く");
 });
+
+test("AC-08b 放り込んである同じ名前で「今やる」を押すと、その課題を始めたことになる", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#title").fill("英語レポート");
+  await page.locator("#btnDrop").click();
+  await expect.poll(async () => (await readTasks(page)).length).toBe(1);
+  await page.locator("#title").fill("英語レポート");
+  await page.locator("#btnNowStart").click();
+  await expect(page.locator("#sheet")).toBeVisible();
+  const tasks = await readTasks(page);
+  expect(tasks.length).toBe(1);
+  expect(typeof tasks[0].chakushuAt).toBe("number");
+});

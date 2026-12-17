@@ -75,6 +75,34 @@ test("readNowParams: ?now= の課題名とリンクを読む（今やる）", ()
   assert.deepStrictEqual(Doit.readNowParams("?now=英語&link=javascript:alert(1)"), { title: "英語", link: null });
 });
 
+test("normTitle: 前後の空白と語尾の句点を取る", () => {
+  assert.strictEqual(Doit.normTitle("英語レポート。"), "英語レポート");
+  assert.strictEqual(Doit.normTitle("\u3000英語 "), "英語");
+  assert.strictEqual(Doit.normTitle("英語。。"), "英語");
+});
+test("isCancelWord: キャンセル・やめる・なし だけなら止める", () => {
+  assert.strictEqual(Doit.isCancelWord("キャンセル"), true);
+  assert.strictEqual(Doit.isCancelWord("やめる。"), true);
+  assert.strictEqual(Doit.isCancelWord(" なし "), true);
+  assert.strictEqual(Doit.isCancelWord("英語"), false);
+  assert.strictEqual(Doit.isCancelWord("やめる課題"), false);
+});
+test("findWaitingSame: まだ始めていない同じ名前の課題（先に放り込んだほう）", () => {
+  const tasks = [
+    { id: "a", title: "英語レポート", chakushuAt: 5, yaranakyaAt: 1 },
+    { id: "b", title: "英語レポート", chakushuAt: null, yaranakyaAt: 3 },
+    { id: "c", title: "英語レポート", chakushuAt: null, yaranakyaAt: 2 },
+    { id: "d", title: "英語レポート3", chakushuAt: null, yaranakyaAt: 0 },
+  ];
+  assert.strictEqual(Doit.findWaitingSame(tasks, "英語レポート。").id, "c");
+  assert.strictEqual(Doit.findWaitingSame(tasks, "英語レポート4"), null);
+  assert.strictEqual(Doit.findWaitingSame([], "英語"), null);
+});
+test("readAddParams / readNowParams: 語尾の句点を取る", () => {
+  assert.strictEqual(Doit.readAddParams("?add=" + encodeURIComponent("英語。")).title, "英語");
+  assert.strictEqual(Doit.readNowParams("?now=" + encodeURIComponent("英語。")).title, "英語");
+});
+
 test("previousFor: 同じ課題名の、空でない一番新しいリンクと一手", () => {
   const tasks = [
     { title: "英語3", link: "https://a", firstStep: null, yaranakyaAt: 2 },
