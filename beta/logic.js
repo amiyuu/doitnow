@@ -108,10 +108,25 @@
       .filter(Boolean);
   }
 
+  // 声で入れた課題名：前後の空白と、語尾の句点（。．.）を取る
+  function normTitle(t) {
+    return String(t || "").replace(/^[\s\u3000]+|[\s\u3000]+$/g, "").replace(/[。．.]+$/, "").replace(/[\s\u3000]+$/, "");
+  }
+  // 止める言葉：これだけを言ったら登録しない
+  const CANCEL_WORDS = ["キャンセル", "やめる", "なし"];
+  function isCancelWord(t) { return CANCEL_WORDS.includes(normTitle(t)); }
+  // まだ始めていない同じ名前の課題（いくつかあれば、先に放り込んだほう）
+  function findWaitingSame(tasks, title) {
+    const key = normTitle(title);
+    const same = tasks.filter(t => !t.chakushuAt && normTitle(t.title) === key)
+      .sort((a, b) => (a.yaranakyaAt || 0) - (b.yaranakyaAt || 0));
+    return same[0] || null;
+  }
+
   // URLの入口：?add=課題名&link=URL（ショートカットや Siri から放り込む）
   function readAddParams(search) {
     const q = new URLSearchParams(search || "");
-    const title = (q.get("add") || "").trim();
+    const title = normTitle(q.get("add"));
     if (!title) return null;
     const link = q.get("link");
     return { title, link: isValidLink(link) ? link.trim() : null };
@@ -120,7 +135,7 @@
   // URLの入口：?now=課題名&link=URL（ショートカットや Siri から「今やる」）
   function readNowParams(search) {
     const q = new URLSearchParams(search || "");
-    const title = (q.get("now") || "").trim();
+    const title = normTitle(q.get("now"));
     if (!title) return null;
     const link = q.get("link");
     return { title, link: isValidLink(link) ? link.trim() : null };
@@ -181,7 +196,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
