@@ -96,3 +96,30 @@ test("?now= で開いたとき、前に同じ名前で書いたリンクと一�
   expect(t.link).toBe("https://example.com/e");
   expect(t.firstStep).toBe("ファイルを開く");
 });
+
+test("AC-17a URLの合言葉で、締め切りと一手つきで放り込まれる", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12, 0));
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/?add=" + encodeURIComponent("英語の課題 金曜まで まず教科書を開く"));
+  await expect.poll(async () => (await readTasks(page)).length).toBe(1);
+  const [t] = await readTasks(page);
+  expect(t.title).toBe("英語の課題");
+  expect(t.firstStep).toBe("教科書を開く");
+  expect(t.deadline).toBe(new Date(2026, 11, 18, 23, 59).getTime());
+});
+
+test("AC-17d ?now= でも合言葉を読み、同じ名前の空欄だけ埋める", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12, 0));
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/?add=" + encodeURIComponent("統計 まず問1を読む"));
+  await expect.poll(async () => (await readTasks(page)).length).toBe(1);
+  await page.goto("/?now=" + encodeURIComponent("統計 明日まで まず別の一手"));
+  await expect(page.locator("#sheet")).toBeVisible();
+  const ts = await readTasks(page);
+  expect(ts.length).toBe(1);
+  expect(ts[0].firstStep).toBe("問1を読む");
+  expect(ts[0].deadline).toBe(new Date(2026, 11, 19, 23, 59).getTime());
+  expect(typeof ts[0].chakushuAt).toBe("number");
+});

@@ -632,13 +632,13 @@ $("title").addEventListener("change", fillPrevious);
 $("firstStep").addEventListener("input", () => renderRoutines());
 
 // 今すぐ着手（カードのタップ、または新しい課題）
-async function startNow(title, firstStep, link) {
+async function startNow(title, firstStep, link, deadline = null) {
   const now = Date.now();
   // 放り込んである同じ名前の課題があれば、新しく作らずにそれを始めたことにする（取り消すと元に戻る）
   const same = Doit.findWaitingSame(tasks, title);
   const task = same
-    ? { ...same, chakushuAt: now, firstStep: same.firstStep || firstStep || null, link: same.link || (Doit.isValidLink(link) ? link.trim() : null) }
-    : { ...Doit.makeTask({ title, firstStep, link, now }), chakushuAt: now, nowStart: true };
+    ? { ...same, chakushuAt: now, firstStep: same.firstStep || firstStep || null, link: same.link || (Doit.isValidLink(link) ? link.trim() : null), deadline: same.deadline || deadline || null }
+    : { ...Doit.makeTask({ title, firstStep, link, deadline, now }), chakushuAt: now, nowStart: true };
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
@@ -1253,18 +1253,20 @@ async function takeAddParams() {
   // 開いた直後は記録をまだ読み込んでいないので、同じ名前を探す前に読み込む
   try { tasks = await store.all(); } catch (e) {}
   // ?now= は「今やる」：着手を記録し、嫌さを聞くシートを出す（シートの「取り消す」で消せる）
+  // 声の合言葉（「〜まで」が締め切り、「まず〜」が一手）を読み分ける
+  const v = Doit.parseVoice(said, Date.now());
   if (nowGot) {
-    const prev = Doit.previousFor(tasks, nowGot.title);
-    await startNow(nowGot.title, prev.firstStep || "", nowGot.link || prev.link || null);
+    const prev = Doit.previousFor(tasks, v.title);
+    await startNow(v.title, v.firstStep || prev.firstStep || "", nowGot.link || prev.link || null, v.deadline);
     return;
   }
   if (!got) return;
   try {
-    const task = Doit.makeTask({ title: got.title, link: got.link, now: Date.now() });
+    const task = Doit.makeTask({ title: v.title, firstStep: v.firstStep, link: got.link, deadline: v.deadline, now: Date.now() });
     await store.save(task);
-    unhideRoutine(baseName(got.title));
+    unhideRoutine(baseName(v.title));
     // 知らないリンクから放り込まれたときのために、その場で取り消せるようにする
-    showToast("放り込みました：" + got.title, { label: "取り消す", onClick: async () => {
+    showToast("放り込みました：" + v.title + (v.deadline ? "（" + dueLabel(v.deadline) + "）" : ""), { label: "取り消す", onClick: async () => {
       try { await store.remove(task.id); showToast("取り消しました"); render(); }
       catch (e) { showToast("取り消せませんでした"); }
     } });
