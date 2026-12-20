@@ -178,3 +178,118 @@ test("listText: AC-16c 1行1件「・課題名（締切 月/日）」", () => {
   assert.strictEqual(text, "・英語レポート（締切 12/18）\n・統計\n・フォーム");
   assert.strictEqual(Doit.listText([]), "");
 });
+
+// ===== 第2段階：声の合言葉（R-17） =====
+const FRI = new Date(2026, 11, 18, 12, 0).getTime();
+const day = (y, m, d) => new Date(y, m - 1, d, 23, 59).getTime();
+test("parseVoice: AC-17a 合言葉で分ける（順不同）", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 金曜まで まず教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 18) });
+  assert.deepStrictEqual(Doit.parseVoice("まず教科書を開く 英語の課題 明日まで", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 19) });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題、まず教科書を開く。", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: null });
+});
+test("parseVoice: AC-17b 合言葉なし・読めない締め切り・空になる", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題", FRI), { title: "英語の課題", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 来月まで", FRI), { title: "英語の課題 来月まで", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("明日まで", FRI), { title: "明日まで", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("レポート 月曜まで 金曜まで", FRI), { title: "レポート 月曜まで", firstStep: null, deadline: day(2026, 12, 18) });
+});
+test("dueFromWord: AC-17c", () => {
+  assert.strictEqual(Doit.dueFromWord("金曜", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("金曜日", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("金", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("月曜", FRI), day(2026, 12, 21));
+  assert.strictEqual(Doit.dueFromWord("今日", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("明日", FRI), day(2026, 12, 19));
+  assert.strictEqual(Doit.dueFromWord("あさって", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("明後日", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("15日", FRI), day(2027, 1, 15));
+  assert.strictEqual(Doit.dueFromWord("２０日", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("12月25日", FRI), day(2026, 12, 25));
+  assert.strictEqual(Doit.dueFromWord("1月5日", FRI), day(2027, 1, 5));
+  assert.strictEqual(Doit.dueFromWord("12月1日", FRI), day(2027, 12, 1));
+  assert.strictEqual(Doit.dueFromWord("十五日", FRI), null);
+  assert.strictEqual(Doit.dueFromWord("来月", FRI), null);
+});
+
+// ===== 第2段階：途中でやめる（R-18） =====
+test("isWaiting / isDoing: 未着手・取り組み中・途中・完了", () => {
+  const w = { chakushuAt: null }, d = { chakushuAt: 5 }, p = { chakushuAt: 5, pausedAt: 6 }, c = { chakushuAt: 5, completedAt: 7 };
+  assert.deepStrictEqual([w, d, p, c].map(Doit.isWaiting), [true, false, true, false]);
+  assert.deepStrictEqual([w, d, p, c].map(Doit.isDoing), [false, true, false, false]);
+  assert.deepStrictEqual(Doit.waitingSorted([d, p, c]).length, 1);
+});
+test("pauseTask / resumeTask: 始めた時刻は変えない", () => {
+  const t = { id: "a", chakushuAt: 5, startableAt: 1 };
+  const p = Doit.pauseTask(t, 9000, 100);
+  assert.deepStrictEqual(p, { id: "a", chakushuAt: 5, startableAt: 9000, pausedAt: 100 });
+  const r = Doit.resumeTask(p);
+  assert.strictEqual(r.pausedAt, undefined);
+  assert.strictEqual(r.chakushuAt, 5);
+});
+test("resumeChoices: 今夜は 20:00 が過ぎていれば出さない（Review Focus 4）", () => {
+  const at19 = new Date(2026, 11, 18, 19, 0).getTime();
+  const c = Doit.resumeChoices(at19);
+  assert.deepStrictEqual(c.map(x => x.label), ["30分後", "1時間後", "今夜", "明日"]);
+  assert.deepStrictEqual(c.map(x => x.at), [at19 + 1800000, at19 + 3600000, new Date(2026, 11, 18, 20, 0).getTime(), at19 + 86400000]);
+  const at2030 = new Date(2026, 11, 18, 20, 30).getTime();
+  assert.deepStrictEqual(Doit.resumeChoices(at2030).map(x => x.label), ["30分後", "1時間後", "明日"]);
+});
+test("findWaitingSame: 途中の課題も同じ名前として見つける", () => {
+  const tasks = [{ id: "p", title: "統計", chakushuAt: 5, pausedAt: 6, yaranakyaAt: 1 }];
+  assert.strictEqual(Doit.findWaitingSame(tasks, "統計").id, "p");
+});
+test("computeStats: AC-18c 途中の課題があっても数え方は変わらない", () => {
+  const base = Doit.computeStats(FIXTURE, NOW);
+  const paused = FIXTURE.map((t, i) => i === 0 && t.chakushuAt ? { ...t, pausedAt: t.chakushuAt + 1 } : t);
+  const after = Doit.computeStats(paused, NOW);
+  assert.strictEqual(after.thisWeek, base.thisWeek);
+  assert.strictEqual(after.total, base.total);
+});
+test("importData: Review Focus 5 pausedAt を残し、数値でなければ断る", () => {
+  const cur = { tasks: [], stepTemplates: [], hiddenRoutines: [] };
+  const ok = JSON.stringify({ app: "doitnow", version: 1, tasks: [{ id: "x", title: "統計", chakushuAt: 5, pausedAt: 6 }] });
+  assert.strictEqual(Doit.importData(ok, cur).tasks[0].pausedAt, 6);
+  const bad = JSON.stringify({ app: "doitnow", version: 1, tasks: [{ id: "x", title: "統計", pausedAt: "x" }] });
+  assert.throws(() => Doit.importData(bad, cur));
+});
+test("confirmStart: 途中の課題は始めた時刻を変えずに取り組み中へ戻す", () => {
+  const r = Doit.confirmStart({ id: "p", chakushuAt: 5, pausedAt: 6 }, 99);
+  assert.strictEqual(r.chakushuAt, 5);
+  assert.strictEqual(r.pausedAt, undefined);
+});
+
+// ===== 第2段階：時刻つきの通知（R-12） =====
+test("notifyPayload: 題名・時刻・アドレスだけ（AC-12b）", () => {
+  const at = new Date(2026, 11, 20, 19, 0).getTime();
+  const p = Doit.notifyPayload({ title: "英語", firstStep: "教科書を開く", link: "https://x", deadline: 1 }, at, "https://a/b/");
+  assert.deepStrictEqual(Object.keys(p).sort(), ["at", "title", "url"]);
+  assert.strictEqual(p.title, "英語：教科書を開く");
+  assert.strictEqual(p.url, "https://a/b/");
+  assert.strictEqual(Doit.notifyPayload({ title: "英語", firstStep: null }, at, "u").title, "英語");
+});
+test("isoLocal と shortcutUrl", () => {
+  const at = new Date(2026, 11, 20, 19, 0, 31).getTime();
+  assert.match(Doit.isoLocal(at), /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  assert.strictEqual(new Date(Doit.isoLocal(at)).getTime(), new Date(2026, 11, 20, 19, 0).getTime());
+  const payload = { title: "英語：教科書を開く", at: Doit.isoLocal(at), url: "https://a/" };
+  const u = Doit.shortcutUrl(payload);
+  assert.ok(u.startsWith("shortcuts://run-shortcut?name=" + encodeURIComponent("すぐ始める通知") + "&input=text&text="));
+  assert.deepStrictEqual(JSON.parse(decodeURIComponent(u.split("&text=")[1])), payload);
+});
+
+// ===== 最終レビューの指摘 =====
+test("parseVoice: 空白なしの音声入力・「まずは」でも読める", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題明日までまず教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 19) });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 金曜日まで まずは教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 18) });
+  assert.deepStrictEqual(Doit.parseVoice("レポート12月25日まで", FRI), { title: "レポート", firstStep: null, deadline: day(2026, 12, 25) });
+  assert.deepStrictEqual(Doit.parseVoice("お金まで払う", FRI), { title: "お金まで払う", firstStep: null, deadline: null });
+});
+test("dueFromWord: ない日付は読まない", () => {
+  assert.strictEqual(Doit.dueFromWord("2月30日", FRI), null);
+  assert.strictEqual(Doit.dueFromWord("31日", new Date(2026, 10, 10, 12).getTime()), null);
+});
+test("nextAtTime: 過ぎた時刻は翌日", () => {
+  const at18 = new Date(2026, 11, 18, 18, 0).getTime();
+  assert.strictEqual(Doit.nextAtTime("09:00", at18), new Date(2026, 11, 19, 9, 0).getTime());
+  assert.strictEqual(Doit.nextAtTime("21:30", at18), new Date(2026, 11, 18, 21, 30).getTime());
+});
