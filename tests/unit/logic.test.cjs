@@ -178,3 +178,35 @@ test("listText: AC-16c 1行1件「・課題名（締切 月/日）」", () => {
   assert.strictEqual(text, "・英語レポート（締切 12/18）\n・統計\n・フォーム");
   assert.strictEqual(Doit.listText([]), "");
 });
+
+// ===== 第2段階：声の合言葉（R-17） =====
+const FRI = new Date(2026, 11, 18, 12, 0).getTime();
+const day = (y, m, d) => new Date(y, m - 1, d, 23, 59).getTime();
+test("parseVoice: AC-17a 合言葉で分ける（順不同）", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 金曜まで まず教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 18) });
+  assert.deepStrictEqual(Doit.parseVoice("まず教科書を開く 英語の課題 明日まで", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 19) });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題、まず教科書を開く。", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: null });
+});
+test("parseVoice: AC-17b 合言葉なし・読めない締め切り・空になる", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題", FRI), { title: "英語の課題", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 来月まで", FRI), { title: "英語の課題 来月まで", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("明日まで", FRI), { title: "明日まで", firstStep: null, deadline: null });
+  assert.deepStrictEqual(Doit.parseVoice("レポート 月曜まで 金曜まで", FRI), { title: "レポート 月曜まで", firstStep: null, deadline: day(2026, 12, 18) });
+});
+test("dueFromWord: AC-17c", () => {
+  assert.strictEqual(Doit.dueFromWord("金曜", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("金曜日", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("金", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("月曜", FRI), day(2026, 12, 21));
+  assert.strictEqual(Doit.dueFromWord("今日", FRI), day(2026, 12, 18));
+  assert.strictEqual(Doit.dueFromWord("明日", FRI), day(2026, 12, 19));
+  assert.strictEqual(Doit.dueFromWord("あさって", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("明後日", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("15日", FRI), day(2027, 1, 15));
+  assert.strictEqual(Doit.dueFromWord("２０日", FRI), day(2026, 12, 20));
+  assert.strictEqual(Doit.dueFromWord("12月25日", FRI), day(2026, 12, 25));
+  assert.strictEqual(Doit.dueFromWord("1月5日", FRI), day(2027, 1, 5));
+  assert.strictEqual(Doit.dueFromWord("12月1日", FRI), day(2027, 12, 1));
+  assert.strictEqual(Doit.dueFromWord("十五日", FRI), null);
+  assert.strictEqual(Doit.dueFromWord("来月", FRI), null);
+});

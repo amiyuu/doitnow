@@ -115,6 +115,70 @@
   // 止める言葉：これだけを言ったら登録しない
   const CANCEL_WORDS = ["キャンセル", "やめる", "なし"];
   function isCancelWord(t) { return CANCEL_WORDS.includes(normTitle(t)); }
+  // 声の合言葉（R-17）：「〜まで」の語から締め切り（その日の 23:59）。読めなければ null
+  const WEEK = "日月火水木金土";
+  function dueFromWord(word, now) {
+    const w = String(word || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    const base = new Date(now);
+    const at = (y, m, d) => new Date(y, m, d, 23, 59).getTime();
+    const today = at(base.getFullYear(), base.getMonth(), base.getDate());
+    const plus = n => at(base.getFullYear(), base.getMonth(), base.getDate() + n);
+    if (w === "今日") return today;
+    if (w === "明日") return plus(1);
+    if (w === "あさって" || w === "明後日") return plus(2);
+    let m = w.match(/^([日月火水木金土])(曜日?)?$/);
+    if (m) return plus((WEEK.indexOf(m[1]) - base.getDay() + 7) % 7);
+    m = w.match(/^(\d{1,2})月(\d{1,2})日$/);
+    if (m) {
+      const mo = Number(m[1]) - 1, d = Number(m[2]);
+      if (mo > 11 || d < 1 || d > 31) return null;
+      let t = at(base.getFullYear(), mo, d);
+      if (t < today) t = at(base.getFullYear() + 1, mo, d);
+      return t;
+    }
+    m = w.match(/^(\d{1,2})日$/);
+    if (m) {
+      const d = Number(m[1]);
+      if (d < 1 || d > 31) return null;
+      let t = at(base.getFullYear(), base.getMonth(), d);
+      if (t < today) t = at(base.getFullYear(), base.getMonth() + 1, d);
+      return t;
+    }
+    return null;
+  }
+  // 声で入れた文を、課題名・一手（「まず〜」）・締め切り（「〜まで」）に分ける
+  function parseVoice(text, now) {
+    const words = String(text || "").split(/[\s\u3000、。，．,]+/).filter(Boolean);
+    let dueIdx = -1, deadline = null;
+    words.forEach((w, i) => {
+      if (w.length > 2 && w.endsWith("まで")) {
+        const d = dueFromWord(w.slice(0, -2), now);
+        if (d != null) { dueIdx = i; deadline = d; }
+      }
+    });
+    const rest = [];
+    let step = null;
+    for (let i = 0; i < words.length; i++) {
+      if (i === dueIdx) continue;
+      const w = words[i];
+      if (step === null && w.startsWith("まず") && w.length > 2) {
+        const parts = [w.slice(2)];
+        while (i + 1 < words.length && i + 1 !== dueIdx) parts.push(words[++i]);
+        step = parts.join(" ");
+        continue;
+      }
+      rest.push(w);
+    }
+    // 「まず〜」が先頭で課題名が残らないときは、「まず」のすぐ後の1語だけを一手にする
+    if (!rest.length && step && step.includes(" ")) {
+      const [first, ...others] = step.split(" ");
+      step = first; rest.push(...others);
+    }
+    const title = rest.join(" ");
+    if (!title) return { title: normTitle(text), firstStep: null, deadline: null };
+    return { title, firstStep: step, deadline };
+  }
+
   // まだ始めていない同じ名前の課題（いくつかあれば、先に放り込んだほう）
   function findWaitingSame(tasks, title) {
     const key = normTitle(title);
@@ -196,7 +260,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
