@@ -58,7 +58,20 @@
     return startOf(a) - startOf(b);
   }
   // 「次はこれ」：今取り掛かれる未着手の課題のうち優先度が一番高いもの（なければ全体の1位）
-  function waitingSorted(tasks) { return tasks.filter(t => !t.chakushuAt).sort(byPriority); }
+  // まだ始めていない、または途中でやめた課題が「次はこれ」の候補。取り組み中は始めていて途中でも完了でもないもの
+  function isWaiting(t) { return !t.completedAt && (!t.chakushuAt || !!t.pausedAt); }
+  function isDoing(t) { return !!t.chakushuAt && !t.completedAt && !t.pausedAt; }
+  function waitingSorted(tasks) { return tasks.filter(isWaiting).sort(byPriority); }
+  // 途中でやめる（R-18）：最初に始めた時刻は変えず、再開する時刻まで「次はこれ」の下で待つ
+  function pauseTask(t, resumeAt, now) { return { ...t, startableAt: resumeAt, pausedAt: now }; }
+  function resumeTask(t) { const { pausedAt, ...rest } = t; return rest; }
+  function resumeChoices(now) {
+    const tonight = new Date(now); tonight.setHours(20, 0, 0, 0);
+    const list = [{ label: "30分後", at: now + 1800000 }, { label: "1時間後", at: now + 3600000 }];
+    if (tonight.getTime() > now + 60000) list.push({ label: "今夜", at: tonight.getTime() });
+    list.push({ label: "明日", at: now + 86400000 });
+    return list;
+  }
   function pickNext(tasks, now) {
     const waiting = waitingSorted(tasks);
     return waiting.find(t => startOf(t) <= now) || waiting[0] || null;
@@ -182,7 +195,7 @@
   // まだ始めていない同じ名前の課題（いくつかあれば、先に放り込んだほう）
   function findWaitingSame(tasks, title) {
     const key = normTitle(title);
-    const same = tasks.filter(t => !t.chakushuAt && normTitle(t.title) === key)
+    const same = tasks.filter(t => isWaiting(t) && normTitle(t.title) === key)
       .sort((a, b) => (a.yaranakyaAt || 0) - (b.yaranakyaAt || 0));
     return same[0] || null;
   }
@@ -214,7 +227,10 @@
   }
 
   // 「始めた？」で確定：まだ始めていないときだけ、リンクを開いた時刻を着手時刻にする
-  function confirmStart(task, at) { return task.chakushuAt ? task : { ...task, chakushuAt: at }; }
+  function confirmStart(task, at) {
+    if (task.pausedAt) return resumeTask(task);
+    return task.chakushuAt ? task : { ...task, chakushuAt: at };
+  }
 
   // 記録の書き出し・読み込み（Safari → ホーム画面への引っ越しと、バックアップ）
   const MAX_TEMPLATES = 10;
@@ -225,7 +241,7 @@
   function importData(text, current) {
     let d;
     try { d = JSON.parse(text); } catch (e) { throw new Error("invalid"); }
-    const TIMES = ["yaranakyaAt", "startableAt", "chakushuAt", "completedAt", "deadline", "lookedAt"];
+    const TIMES = ["yaranakyaAt", "startableAt", "chakushuAt", "completedAt", "deadline", "lookedAt", "pausedAt"];
     const okTask = t => t && typeof t === "object" && typeof t.id === "string" && t.id && typeof t.title === "string" && t.title &&
       TIMES.every(f => t[f] == null || Number.isFinite(t[f]));
     if (!d || d.app !== "doitnow" || !Array.isArray(d.tasks) || !d.tasks.every(okTask)) throw new Error("invalid");
@@ -260,7 +276,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, isWaiting, isDoing, pauseTask, resumeTask, resumeChoices, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

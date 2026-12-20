@@ -210,3 +210,50 @@ test("dueFromWord: AC-17c", () => {
   assert.strictEqual(Doit.dueFromWord("十五日", FRI), null);
   assert.strictEqual(Doit.dueFromWord("来月", FRI), null);
 });
+
+// ===== 第2段階：途中でやめる（R-18） =====
+test("isWaiting / isDoing: 未着手・取り組み中・途中・完了", () => {
+  const w = { chakushuAt: null }, d = { chakushuAt: 5 }, p = { chakushuAt: 5, pausedAt: 6 }, c = { chakushuAt: 5, completedAt: 7 };
+  assert.deepStrictEqual([w, d, p, c].map(Doit.isWaiting), [true, false, true, false]);
+  assert.deepStrictEqual([w, d, p, c].map(Doit.isDoing), [false, true, false, false]);
+  assert.deepStrictEqual(Doit.waitingSorted([d, p, c]).length, 1);
+});
+test("pauseTask / resumeTask: 始めた時刻は変えない", () => {
+  const t = { id: "a", chakushuAt: 5, startableAt: 1 };
+  const p = Doit.pauseTask(t, 9000, 100);
+  assert.deepStrictEqual(p, { id: "a", chakushuAt: 5, startableAt: 9000, pausedAt: 100 });
+  const r = Doit.resumeTask(p);
+  assert.strictEqual(r.pausedAt, undefined);
+  assert.strictEqual(r.chakushuAt, 5);
+});
+test("resumeChoices: 今夜は 20:00 が過ぎていれば出さない（Review Focus 4）", () => {
+  const at19 = new Date(2026, 11, 18, 19, 0).getTime();
+  const c = Doit.resumeChoices(at19);
+  assert.deepStrictEqual(c.map(x => x.label), ["30分後", "1時間後", "今夜", "明日"]);
+  assert.deepStrictEqual(c.map(x => x.at), [at19 + 1800000, at19 + 3600000, new Date(2026, 11, 18, 20, 0).getTime(), at19 + 86400000]);
+  const at2030 = new Date(2026, 11, 18, 20, 30).getTime();
+  assert.deepStrictEqual(Doit.resumeChoices(at2030).map(x => x.label), ["30分後", "1時間後", "明日"]);
+});
+test("findWaitingSame: 途中の課題も同じ名前として見つける", () => {
+  const tasks = [{ id: "p", title: "統計", chakushuAt: 5, pausedAt: 6, yaranakyaAt: 1 }];
+  assert.strictEqual(Doit.findWaitingSame(tasks, "統計").id, "p");
+});
+test("computeStats: AC-18c 途中の課題があっても数え方は変わらない", () => {
+  const base = Doit.computeStats(FIXTURE, NOW);
+  const paused = FIXTURE.map((t, i) => i === 0 && t.chakushuAt ? { ...t, pausedAt: t.chakushuAt + 1 } : t);
+  const after = Doit.computeStats(paused, NOW);
+  assert.strictEqual(after.thisWeek, base.thisWeek);
+  assert.strictEqual(after.total, base.total);
+});
+test("importData: Review Focus 5 pausedAt を残し、数値でなければ断る", () => {
+  const cur = { tasks: [], stepTemplates: [], hiddenRoutines: [] };
+  const ok = JSON.stringify({ app: "doitnow", version: 1, tasks: [{ id: "x", title: "統計", chakushuAt: 5, pausedAt: 6 }] });
+  assert.strictEqual(Doit.importData(ok, cur).tasks[0].pausedAt, 6);
+  const bad = JSON.stringify({ app: "doitnow", version: 1, tasks: [{ id: "x", title: "統計", pausedAt: "x" }] });
+  assert.throws(() => Doit.importData(bad, cur));
+});
+test("confirmStart: 途中の課題は始めた時刻を変えずに取り組み中へ戻す", () => {
+  const r = Doit.confirmStart({ id: "p", chakushuAt: 5, pausedAt: 6 }, 99);
+  assert.strictEqual(r.chakushuAt, 5);
+  assert.strictEqual(r.pausedAt, undefined);
+});
