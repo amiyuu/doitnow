@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通知の確かめ</title>
+<style>
+body{font-family:sans-serif;padding:16px;line-height:1.6;max-width:560px;margin:auto}
+button{font-size:18px;padding:14px 18px;margin:8px 0;width:100%;border-radius:12px;border:1px solid #888;background:#F5C518}
+pre{white-space:pre-wrap;word-break:break-all;background:#eee;padding:8px;border-radius:8px;font-size:13px}
+</style>
+</head>
+<body>
+<h1>通知の確かめ（第2段階）</h1>
+<p>先に、手順書の④「すぐ始める通知」のショートカットを作ってから押してください。</p>
+<button type="button" id="go2">2分後に通知を作る</button>
+<button type="button" id="go1">1時間後に通知を作る</button>
+<p>ショートカットに渡す中身（記録はどこにも送りません。iPhone のショートカットに渡すだけです）：</p>
+<pre id="sent">（まだ押していません）</pre>
+<script>
+// 端末のタイムゾーンで「2026-12-20T19:00:00+09:00」の形にする
+function isoLocal(ms) {
+  const d = new Date(ms), p = n => String(n).padStart(2, "0");
+  const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-", a = Math.abs(off);
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":00" +
+    sign + p(Math.floor(a / 60)) + ":" + p(a % 60);
+}
+function send(minutes) {
+  const at = Date.now() + minutes * 60000;
+  const payload = { title: "テスト課題：教科書を開く", at: isoLocal(at), url: "https://amiyuu.github.io/doitnow/beta/" };
+  document.getElementById("sent").textContent = JSON.stringify(payload, null, 1);
+  const url = "shortcuts://run-shortcut?name=" + encodeURIComponent("すぐ始める通知") + "&input=text&text=" + encodeURIComponent(JSON.stringify(payload));
+  window.open(url, "_self");
+}
+document.getElementById("go2").onclick = () => send(2);
+document.getElementById("go1").onclick = () => send(60);
+</script>
+</body>
+</html>
