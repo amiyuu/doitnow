@@ -257,3 +257,22 @@ test("confirmStart: 途中の課題は始めた時刻を変えずに取り組み
   assert.strictEqual(r.chakushuAt, 5);
   assert.strictEqual(r.pausedAt, undefined);
 });
+
+// ===== 第2段階：時刻つきの通知（R-12） =====
+test("notifyPayload: 題名・時刻・アドレスだけ（AC-12b）", () => {
+  const at = new Date(2026, 11, 20, 19, 0).getTime();
+  const p = Doit.notifyPayload({ title: "英語", firstStep: "教科書を開く", link: "https://x", deadline: 1 }, at, "https://a/b/");
+  assert.deepStrictEqual(Object.keys(p).sort(), ["at", "title", "url"]);
+  assert.strictEqual(p.title, "英語：教科書を開く");
+  assert.strictEqual(p.url, "https://a/b/");
+  assert.strictEqual(Doit.notifyPayload({ title: "英語", firstStep: null }, at, "u").title, "英語");
+});
+test("isoLocal と shortcutUrl", () => {
+  const at = new Date(2026, 11, 20, 19, 0, 31).getTime();
+  assert.match(Doit.isoLocal(at), /^\d{4}-\d\d-\d\dT\d\d:\d\d:00[+-]\d\d:\d\d$/);
+  assert.strictEqual(new Date(Doit.isoLocal(at)).getTime(), new Date(2026, 11, 20, 19, 0).getTime());
+  const payload = { title: "英語：教科書を開く", at: Doit.isoLocal(at), url: "https://a/" };
+  const u = Doit.shortcutUrl(payload);
+  assert.ok(u.startsWith("shortcuts://run-shortcut?name=" + encodeURIComponent("すぐ始める通知") + "&input=text&text="));
+  assert.deepStrictEqual(JSON.parse(decodeURIComponent(u.split("&text=")[1])), payload);
+});

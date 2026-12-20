@@ -173,6 +173,8 @@ li.task { border-bottom: 1px dashed var(--line); }
 .next-meta { color: var(--muted); font-size: .82rem; }
 .next-paused { color: var(--ink); font-size: .85rem; font-weight: 700; margin: 2px 0; }
 .pause-box { margin-top: 10px; }
+.notify .check { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.notify .check input { width: 22px; height: 22px; }
 .pause-choices { margin-top: 6px; }
 .pause-choices input { width: 100%; margin-top: 6px; }
 .next-due { display: inline-block; margin: 4px 0 2px; padding: 1px 10px; border-radius: 999px; background: var(--marker); color: var(--ink); font-size: .82rem; font-weight: 700; }
@@ -332,6 +334,11 @@ input, textarea, select { font-size: 16px !important; }
   <!-- ===== 集計タブ ===== -->
   <section id="tab-stats" hidden>
     <div id="stats"></div>
+    <section class="stat notify">
+      <h2>通知</h2>
+      <label class="check"><input type="checkbox" id="notifyToggle"> 通知を使う</label>
+      <p class="note">オンにすると、「1時間後」などの時刻を選んで放り込んだときや「途中でやめる」ときに、iPhone のリマインダーでその時刻に知らせます。先にショートカット「すぐ始める通知」を作ってください（<a href="https://github.com/amiyuu/doitnow/blob/main/docs/shortcut.md" target="_blank" rel="noopener">作り方</a>）。課題名と一手はこのスマホのショートカットにだけ渡し、インターネットには送りません。</p>
+    </section>
     <section class="stat backup">
       <h2>記録の書き出し・読み込み</h2>
       <p class="note">Safari は、しばらく開かないと記録を消すことがあります。書き出した文字をメモなどに残しておくと、消えたときに貼り付けて戻せます。記録はこのスマホの外には送られません。</p>
@@ -728,6 +735,7 @@ $("btnDrop").addEventListener("click", async () => {
     showToast(task.startableAt > now + 60000 ? "放り込みました（" + clock(task.startableAt) + "から）" : "放り込みました：" + title);
     resetForm();
     render();
+    if (task.startableAt > now + 60000) requestReminder(task, task.startableAt);
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); checkReady(); }
 });
 // メモからまとめて放り込む
@@ -1120,8 +1128,24 @@ function pauseBlock(t) {
   box.append(open, choices);
   return box;
 }
-// 途中でやめたあと（通知は Task 5 で足す）
-function afterPause(t) {}
+// 途中でやめたあと：選んだ時刻に知らせる
+function afterPause(t) { requestReminder(t, t.startableAt); }
+
+// 時刻つきの通知（R-12）：「通知を使う」がオンのときだけ、ショートカット「すぐ始める通知」を呼ぶ。
+// 渡すのは題名（課題名：一手）・鳴らす時刻・このアプリのアドレスだけ。インターネットには送らない
+function notifyOn() { try { return localStorage.getItem(K("notify")) === "1"; } catch (e) { return false; } }
+function requestReminder(t, at) {
+  if (!notifyOn()) return;
+  const appUrl = location.origin + location.pathname;
+  window.open(Doit.shortcutUrl(Doit.notifyPayload(t, at, appUrl)), "_self");
+}
+$("notifyToggle").checked = notifyOn();
+$("notifyToggle").addEventListener("change", e => {
+  try {
+    if (e.target.checked) localStorage.setItem(K("notify"), "1"); else localStorage.removeItem(K("notify"));
+    showToast(e.target.checked ? "通知を使います" : "通知を使いません");
+  } catch (err) { showToast("保存できませんでした"); }
+});
 
 /* =========================================================
    ⑦ 集計タブ（一歩目に特化）

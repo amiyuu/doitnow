@@ -128,6 +128,20 @@
   // 止める言葉：これだけを言ったら登録しない
   const CANCEL_WORDS = ["キャンセル", "やめる", "なし"];
   function isCancelWord(t) { return CANCEL_WORDS.includes(normTitle(t)); }
+  // 時刻つきの通知（R-12）：iPhone のショートカット「すぐ始める通知」に、題名・鳴らす時刻・アプリのアドレスだけを渡す
+  function isoLocal(ms) {
+    const d = new Date(ms), p = n => String(n).padStart(2, "0");
+    const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-", a = Math.abs(off);
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":00" +
+      sign + p(Math.floor(a / 60)) + ":" + p(a % 60);
+  }
+  function notifyPayload(t, at, appUrl) {
+    return { title: t.firstStep ? t.title + "：" + t.firstStep : t.title, at: isoLocal(at), url: appUrl };
+  }
+  function shortcutUrl(payload) {
+    return "shortcuts://run-shortcut?name=" + encodeURIComponent("すぐ始める通知") + "&input=text&text=" + encodeURIComponent(JSON.stringify(payload));
+  }
+
   // 声の合言葉（R-17）：「〜まで」の語から締め切り（その日の 23:59）。読めなければ null
   const WEEK = "日月火水木金土";
   function dueFromWord(word, now) {
@@ -276,7 +290,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, isWaiting, isDoing, pauseTask, resumeTask, resumeChoices, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, isoLocal, notifyPayload, shortcutUrl, isWaiting, isDoing, pauseTask, resumeTask, resumeChoices, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);
