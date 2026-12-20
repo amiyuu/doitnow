@@ -62,6 +62,13 @@
   function isWaiting(t) { return !t.completedAt && (!t.chakushuAt || !!t.pausedAt); }
   function isDoing(t) { return !!t.chakushuAt && !t.completedAt && !t.pausedAt; }
   function waitingSorted(tasks) { return tasks.filter(isWaiting).sort(byPriority); }
+  // "HH:MM" を、今より後のその時刻に（過ぎていれば翌日）
+  function nextAtTime(hhmm, now) {
+    const [hh, mm] = String(hhmm).split(":").map(Number);
+    const d = new Date(now); d.setHours(hh, mm, 0, 0);
+    if (d.getTime() < now - 60000) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
   // 途中でやめる（R-18）：最初に始めた時刻は変えず、再開する時刻まで「次はこれ」の下で待つ
   function pauseTask(t, resumeAt, now) { return { ...t, startableAt: resumeAt, pausedAt: now }; }
   function resumeTask(t) { const { pausedAt, ...rest } = t; return rest; }
@@ -159,23 +166,27 @@
     if (m) {
       const mo = Number(m[1]) - 1, d = Number(m[2]);
       if (mo > 11 || d < 1 || d > 31) return null;
-      let t = at(base.getFullYear(), mo, d);
-      if (t < today) t = at(base.getFullYear() + 1, mo, d);
-      return t;
+      let y = base.getFullYear();
+      if (at(y, mo, d) < today) y++;
+      return new Date(at(y, mo, d)).getDate() === d ? at(y, mo, d) : null;
     }
     m = w.match(/^(\d{1,2})日$/);
     if (m) {
       const d = Number(m[1]);
       if (d < 1 || d > 31) return null;
-      let t = at(base.getFullYear(), base.getMonth(), d);
-      if (t < today) t = at(base.getFullYear(), base.getMonth() + 1, d);
-      return t;
+      let mo = base.getMonth();
+      if (at(base.getFullYear(), mo, d) < today) mo++;
+      const t = at(base.getFullYear(), mo, d);
+      return new Date(t).getDate() === d ? t : null;
     }
     return null;
   }
   // 声で入れた文を、課題名・一手（「まず〜」）・締め切り（「〜まで」）に分ける
+  // 空白なしの音声入力でも読めるように、合言葉の前後に空白を入れてから分ける（1文字の曜日「金まで」は空白で区切られたときだけ）
+  const DUE_IN = /([0-9０-９]{1,2}月[0-9０-９]{1,2}日|[0-9０-９]{1,2}日|今日|明日|あさって|明後日|[日月火水木金土]曜日?)まで/g;
   function parseVoice(text, now) {
-    const words = String(text || "").split(/[\s\u3000、。，．,]+/).filter(Boolean);
+    const spaced = String(text || "").replace(DUE_IN, " $1まで ").replace(/まず(は|、)?/, " まず");
+    const words = spaced.split(/[\s\u3000、。，．,]+/).filter(Boolean);
     let dueIdx = -1, deadline = null;
     words.forEach((w, i) => {
       if (w.length > 2 && w.endsWith("まで")) {
@@ -290,7 +301,7 @@
     }).join("\n");
   }
 
-  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, isoLocal, notifyPayload, shortcutUrl, isWaiting, isDoing, pauseTask, resumeTask, resumeChoices, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
+  const Doit = { listText, needsBackup, exportData, importData, confirmStart, previousFor, readAddParams, readNowParams, normTitle, isCancelWord, findWaitingSame, dueFromWord, parseVoice, nextAtTime, isoLocal, notifyPayload, shortcutUrl, isWaiting, isDoing, pauseTask, resumeTask, resumeChoices, parseBulk, isValidLink, makeTask, storageKey, baseName, nextTitle, numOf, routines, startOf, byPriority, waitingSorted, pickNext, dayKey, computeStats };
   if (typeof module !== "undefined" && module.exports) module.exports = Doit;
   else root.Doit = Doit;
 })(typeof window !== "undefined" ? window : this);

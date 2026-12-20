@@ -276,3 +276,20 @@ test("isoLocal と shortcutUrl", () => {
   assert.ok(u.startsWith("shortcuts://run-shortcut?name=" + encodeURIComponent("すぐ始める通知") + "&input=text&text="));
   assert.deepStrictEqual(JSON.parse(decodeURIComponent(u.split("&text=")[1])), payload);
 });
+
+// ===== 最終レビューの指摘 =====
+test("parseVoice: 空白なしの音声入力・「まずは」でも読める", () => {
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題明日までまず教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 19) });
+  assert.deepStrictEqual(Doit.parseVoice("英語の課題 金曜日まで まずは教科書を開く", FRI), { title: "英語の課題", firstStep: "教科書を開く", deadline: day(2026, 12, 18) });
+  assert.deepStrictEqual(Doit.parseVoice("レポート12月25日まで", FRI), { title: "レポート", firstStep: null, deadline: day(2026, 12, 25) });
+  assert.deepStrictEqual(Doit.parseVoice("お金まで払う", FRI), { title: "お金まで払う", firstStep: null, deadline: null });
+});
+test("dueFromWord: ない日付は読まない", () => {
+  assert.strictEqual(Doit.dueFromWord("2月30日", FRI), null);
+  assert.strictEqual(Doit.dueFromWord("31日", new Date(2026, 10, 10, 12).getTime()), null);
+});
+test("nextAtTime: 過ぎた時刻は翌日", () => {
+  const at18 = new Date(2026, 11, 18, 18, 0).getTime();
+  assert.strictEqual(Doit.nextAtTime("09:00", at18), new Date(2026, 11, 19, 9, 0).getTime());
+  assert.strictEqual(Doit.nextAtTime("21:30", at18), new Date(2026, 11, 18, 21, 30).getTime());
+});

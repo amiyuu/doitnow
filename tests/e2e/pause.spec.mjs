@@ -67,4 +67,19 @@ test("同じ名前の途中の課題を「今やる」でも、始めた時刻�
   const ts = await readTasks(page);
   expect(ts.length).toBe(1);
   expect(ts[0].chakushuAt).toBe(T - 3600000);
+  // 嫌さはもう一度聞かない
+  await expect(page.locator("#sheet")).toBeHidden();
+  await expect(page.locator("#toast")).toContainText("続き");
+});
+
+test("途中でやめる → 時刻指定で過ぎた時刻なら翌日", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 18, 0));
+  await seed(page, { tasks: [doingTask()] });
+  await page.goto("/");
+  await openTab(page, "list");
+  await page.locator("#doing .task-head").first().click();
+  await page.locator("#doing button", { hasText: "途中でやめる" }).click();
+  await page.locator("#doing .pause-choices input").fill("09:00");
+  await page.locator("#doing button", { hasText: "この時刻にする" }).click();
+  await expect.poll(async () => (await readTasks(page))[0].startableAt).toBe(new Date(2026, 11, 19, 9, 0).getTime());
 });

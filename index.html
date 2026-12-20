@@ -337,7 +337,7 @@ input, textarea, select { font-size: 16px !important; }
     <section class="stat notify">
       <h2>通知</h2>
       <label class="check"><input type="checkbox" id="notifyToggle"> 通知を使う</label>
-      <p class="note">オンにすると、「1時間後」などの時刻を選んで放り込んだときや「途中でやめる」ときに、iPhone のリマインダーでその時刻に知らせます。先にショートカット「すぐ始める通知」を作ってください（<a href="https://github.com/amiyuu/doitnow/blob/main/docs/shortcut.md" target="_blank" rel="noopener">作り方</a>）。課題名と一手はこのスマホのショートカットにだけ渡し、インターネットには送りません。</p>
+      <p class="note">オンにすると、「1時間後」などの時刻を選んで放り込んだときや「途中でやめる」ときに、iPhone のリマインダーでその時刻に知らせます。先にショートカット「すぐ始める通知」を作ってください（<a href="https://github.com/amiyuu/doitnow/blob/main/docs/shortcut.md" target="_blank" rel="noopener">作り方</a>）。課題名と一手は、このアプリからはスマホのショートカットにだけ渡し、インターネットには送りません（リマインダーの iCloud 同期は iPhone の設定のとおりです）。途中でやめるを取り消しても、できたリマインダーは残るので、リマインダーアプリで消してください。</p>
     </section>
     <section class="stat backup">
       <h2>記録の書き出し・読み込み</h2>
@@ -653,7 +653,9 @@ async function startNow(title, firstStep, link, deadline = null) {
   try {
     await store.save(task);
     unhideRoutine(baseName(title));
-    openSheet(task, same ? () => store.save(same) : () => store.remove(task.id));
+    // 途中でやめた課題の続きなら、嫌さはもう一度聞かない
+    if (same && same.pausedAt) showToast("続きを始めました：" + same.title, { label: "取り消す", onClick: async () => { await store.save(same); render(); } });
+    else openSheet(task, same ? () => store.save(same) : () => store.remove(task.id));
     render();
     return true;
   } catch (e) { showToast("保存できませんでした。もう一度押してください"); return false; }
@@ -687,13 +689,7 @@ document.querySelectorAll("#startable button").forEach(b => b.addEventListener("
 }));
 $("startTime").addEventListener("input", checkReady);
 function calcStartable(now) {
-  if (form.startIn === "custom" && $("startTime").value) {
-    const [hh, mm] = $("startTime").value.split(":").map(Number);
-    const d = new Date(now);
-    d.setHours(hh, mm, 0, 0);
-    if (d.getTime() < now - 60000) d.setDate(d.getDate() + 1);  // もう過ぎた時刻なら翌日
-    return d.getTime();
-  }
+  if (form.startIn === "custom" && $("startTime").value) return Doit.nextAtTime($("startTime").value, now);  // もう過ぎた時刻なら翌日
   return now + (Number(form.startIn) || 0) * 60000;
 }
 // 締め切りと重さ（任意。もう一度押すと選択を外せる）
@@ -926,7 +922,7 @@ function editBlock(t) {
     });
     return row;
   }
-  if (!t.chakushuAt) {
+  if (Doit.isWaiting(t)) {
     box.append(el("span", "q", "締め切り（任意）"),
       chipRow("due", [["today", "今日"], ["tomorrow", "明日"], ["week", "今週"], ["date", "日付"]], () => { dateIn.hidden = ed.due !== "date"; }),
       dateIn,
@@ -953,7 +949,7 @@ function editBlock(t) {
     const lv = li2.value.trim();
     if (lv && !Doit.isValidLink(lv)) { showToast("リンクは http:// か https:// で始まるものだけです"); return; }
     const changes = { title, firstStep: si.value.trim() || null, link: lv || null };
-    if (!t.chakushuAt) { changes.deadline = dueValue(); changes.weight = ed.weight ? Number(ed.weight) : null; }
+    if (Doit.isWaiting(t)) { changes.deadline = dueValue(); changes.weight = ed.weight ? Number(ed.weight) : null; }
     try { await store.save({ ...t, ...changes }); openId = null; showToast("保存しました"); render(); }
     catch (e) { showToast("保存できませんでした"); }
   });
@@ -1066,7 +1062,9 @@ function waitingCard(t, isNext) {
   go.type = "button";
   if (isNext) go.id = "btnStepStart";
   go.addEventListener("click", () => start(go));
-  body.append(go, forgot, manual, editBlock(t));
+  // 途中の課題は始めた時刻が決まっているので「押し忘れた」は出さない
+  if (t.pausedAt) body.append(go, editBlock(t));
+  else body.append(go, forgot, manual, editBlock(t));
   li.append(body);
   return li;
 }
@@ -1100,7 +1098,7 @@ function doingCard(t) {
 // 途中でやめる（R-18）：再開する時刻を選ぶと「次はこれ」の候補に戻り、その時刻まで下で待つ
 function pauseBlock(t) {
   const box = el("div", "pause-box");
-  const open = el("button", "link", "途中でやめる（あとで続きをやる）");
+  const open = el("button", "link", "途中でやめる（また後で）");
   open.type = "button";
   const choices = el("div", "chips pause-choices");
   choices.hidden = true;
@@ -1121,9 +1119,10 @@ function pauseBlock(t) {
     b.addEventListener("click", () => pause(c.at));
     choices.append(b);
   });
-  const pick = el("input"); pick.type = "datetime-local"; pick.setAttribute("aria-label", "続きをやる時刻");
+  // 時刻だけを選ぶ（もう過ぎた時刻なら翌日。放り込むときの「時刻指定」と同じ）
+  const pick = el("input"); pick.type = "time"; pick.setAttribute("aria-label", "続きをやる時刻");
   const ok = el("button", null, "この時刻にする"); ok.type = "button";
-  ok.addEventListener("click", () => { if (pick.value) pause(new Date(pick.value).getTime()); else showToast("時刻を選んでください"); });
+  ok.addEventListener("click", () => { if (pick.value) pause(Doit.nextAtTime(pick.value, Date.now())); else showToast("時刻を選んでください"); });
   choices.append(pick, ok);
   box.append(open, choices);
   return box;
