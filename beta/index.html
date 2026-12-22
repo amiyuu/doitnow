@@ -629,6 +629,8 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("titleM
 $("title").addEventListener("input", () => renderRoutines());
 // 入力欄をタップしたら、キーボードに隠れないよう画面の真ん中へ
 document.addEventListener("focusin", e => {
+  // 日付・時刻はキーボードではなく選ぶ画面が開く。開いている間にページを動かさない（iPhone で固まる疑い）
+  if (e.target.matches('input[type="date"], input[type="time"], input[type="datetime-local"]')) return;
   if (e.target.matches("input, textarea")) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
 });
 // 同じ課題名なら、前回のリンクと一手を空欄にだけ入れる（入れたら見えるように開く）
