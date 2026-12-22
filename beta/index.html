@@ -33,7 +33,8 @@
   --paper: #161B26; --card: #1F2533; --ink: #E8ECF3; --muted: #9AA3B5; --line: #343C4E; --marker: #F2C230;
 }
 html { scroll-padding-top: env(safe-area-inset-top, 0px); }
-*, *::before, *::after { box-sizing: inherit; }
+/* inherit だと「＋」で開く欄（details）の中に届かず、入力欄がはみ出す */
+*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
